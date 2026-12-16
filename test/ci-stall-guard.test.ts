@@ -1,0 +1,174 @@
+// Tests for siso-ci-stall-guard (CI-stall PreToolUse hook + hook installer) and field-manual local-verify / stale-refresh.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ROOT } from '../src/brand.ts'
+import { detectLocalVerifiers, evaluateCiStall, isPassiveCiWait, runPreToolHook, type RunnerFetcher } from '../src/ci-stall-guard.ts'
+import { REFRESH_HOOK_CMD, STALL_HOOK_CMD, syncStallHooks } from '../src/ci-stall-hooks.ts'
+import { DEFAULT_MANUAL_REL, refreshFieldManualIfStale, renderFieldManual } from '../src/field-manual.ts'
+
+const mkDir = () => mkdtempSync(join(tmpdir(), 'siso-ci-stall-test-'))
+
+test('isPassiveCiWait matches gh watch, sleep-poll, and watch_pull_request while ignoring ordinary commands', () => {
+  assert.deepEqual(isPassiveCiWait('Bash', { command: 'gh pr checks 42 --repo acme/app --watch' }), {
+    matched: true, repoHint: 'acme/app', reason: 'gh-watch',
+  })
+  assert.deepEqual(isPassiveCiWait('Bash', { command: 'sleep 30 && gh run view 99 -R acme/app' }), {
+    matched: true, repoHint: 'acme/app', reason: 'sleep-poll',
+  })
+  assert.deepEqual(isPassiveCiWait('mcp__t3-code__watch_pull_request', { url: 'https://github.com/acme/app/pull/7' }), {
+    matched: true, repoHint: 'acme/app', reason: 'watch_pull_request',
+  })
+  assert.equal(isPassiveCiWait('Bash', { command: 'git status && npm test' }).matched, false)
+  assert.equal(isPassiveCiWait('Read', { path: '/tmp/a.ts' }).matched, false)
+})
+
+test('evaluateCiStall flags offline runners or missing labels, caches probes, and prioritizes ops/ci/local-verify.ts', () => {
+  const dir = mkDir()
+  try {
+    mkdirSync(join(dir, 'ops/ci'), { recursive: true })
+    writeFileSync(join(dir, 'ops/ci/local-verify.ts'), '// verifier\n')
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { verify: 'node verify.ts' } }))
+    const verifiers = detectLocalVerifiers(dir)
+    assert.equal(verifiers[0], 'node ops/ci/local-verify.ts --verify-only')
+
+    let calls = 0
+    const offline: RunnerFetcher = () => {
+      calls++
+      return { ok: true, runners: [{ name: 'r1', status: 'offline', busy: false, labels: ['self-hosted', 'ci'] }] }
+    }
+    const cacheDir = join(dir, 'cache')
+    const first = evaluateCiStall({ repo: 'acme/app', cwd: dir, cacheDir, fetcher: offline })
+    assert.equal(first.stalled, true)
+    assert.equal(first.exitCode, 1)
+    assert.match(first.advisory ?? '', /node ops\/ci\/local-verify\.ts --verify-only/)
+
+    const second = evaluateCiStall({ repo: 'acme/app', cwd: dir, cacheDir, fetcher: offline })
+    assert.equal(second.runnerProbe.cached, true)
+    assert.equal(calls, 1)
+
+    const partial: RunnerFetcher = () => ({
+      ok: true,
+      runners: [{ name: 'r2', status: 'online', busy: false, labels: ['self-hosted', 'fast'] }],
+    })
+    const missingLabel = evaluateCiStall({ repo: 'acme/app', label: 'trunk-heavy', cwd: dir, ttlSec: 0, fetcher: partial })
+    assert.equal(missingLabel.stalled, true)
+    assert.match(missingLabel.reason, /trunk-heavy/)
+
+    const healthy = evaluateCiStall({ repo: 'acme/app', label: 'fast', cwd: dir, ttlSec: 0, fetcher: partial })
+    assert.equal(healthy.stalled, false)
+    assert.equal(healthy.exitCode, 0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('runPreToolHook emits additionalContext JSON only on stalled passive wait and stays silent on ordinary tools', () => {
+  const dir = mkDir()
+  try {
+    mkdirSync(join(dir, 'ops/ci'), { recursive: true })
+    writeFileSync(join(dir, 'ops/ci/local-verify.ts'), '// verifier\n')
+    const offline: RunnerFetcher = () => ({ ok: true, runners: [{ name: 'r1', status: 'offline', busy: false, labels: ['ci'] }] })
+    const out = runPreToolHook(
+      JSON.stringify({ tool_name: 'mcp__t3-code__watch_pull_request', tool_input: { url: 'https://github.com/acme/app/pull/5' }, cwd: dir }),
+      { cacheDir: join(dir, 'c'), fetcher: offline },
+    )
+    assert.ok(out)
+    const parsed = JSON.parse(out)
+    assert.equal(parsed.hookSpecificOutput.hookEventName, 'PreToolUse')
+    assert.match(parsed.hookSpecificOutput.additionalContext, /local-verify\.ts/)
+
+    assert.equal(runPreToolHook('not-json', { fetcher: offline }), null)
+    assert.equal(runPreToolHook(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'npm test' } }), { fetcher: offline }), null)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('syncStallHooks preserves existing hooks/settings, is idempotent, removes cleanly, and refuses symlinks', () => {
+  const home = mkDir()
+  try {
+    mkdirSync(join(home, '.claude'), { recursive: true })
+    mkdirSync(join(home, '.codex'), { recursive: true })
+    const claude = join(home, '.claude/settings.json')
+    const codex = join(home, '.codex/hooks.json')
+    const initialClaude = { permissions: { deny: ['x'] }, hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'keep-me' }] }] } }
+    writeFileSync(claude, JSON.stringify(initialClaude, null, 2) + '\n', { mode: 0o600 })
+    writeFileSync(codex, JSON.stringify({ hooks: {} }, null, 2) + '\n', { mode: 0o644 })
+
+    const dry = syncStallHooks({ homeDir: home, mode: 'dry-run' })
+    assert.equal(dry.ok, true)
+    assert.equal(dry.counts.changed, 2)
+    assert.equal(JSON.parse(readFileSync(claude, 'utf8')).hooks.SessionStart, undefined)
+
+    const applied = syncStallHooks({ homeDir: home, mode: 'apply' })
+    assert.equal(applied.ok, true)
+    assert.equal(applied.counts.changed, 2)
+    assert.equal(statSync(claude).mode & 0o777, 0o600)
+    const after = JSON.parse(readFileSync(claude, 'utf8'))
+    assert.deepEqual(after.permissions, { deny: ['x'] })
+    assert.equal(after.hooks.PreToolUse[0].hooks[0].command, 'keep-me')
+    assert.ok(JSON.stringify(after.hooks).includes(REFRESH_HOOK_CMD))
+    assert.ok(JSON.stringify(after.hooks).includes(STALL_HOOK_CMD))
+
+    assert.equal(syncStallHooks({ homeDir: home, mode: 'check' }).ok, true)
+    assert.equal(syncStallHooks({ homeDir: home, mode: 'apply' }).counts.changed, 0)
+
+    const removed = syncStallHooks({ homeDir: home, mode: 'remove' })
+    assert.equal(removed.ok, true)
+    assert.equal(removed.counts.changed, 2)
+    const finalDoc = JSON.parse(readFileSync(claude, 'utf8'))
+    assert.equal(finalDoc.hooks.PreToolUse[0].hooks[0].command, 'keep-me')
+    assert.equal(JSON.stringify(finalDoc.hooks).includes(STALL_HOOK_CMD), false)
+
+    // Symlink negative control
+    const real = join(home, 'real.json')
+    const link = join(home, 'settings.json')
+    writeFileSync(real, '{}')
+    symlinkSync(real, link)
+    const ref = syncStallHooks({ targets: [link], mode: 'apply' })
+    assert.equal(ref.ok, false)
+    assert.equal(ref.counts.refused, 1)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('field-manual discovers ops/ci/local-verify.ts and --refresh-if-stale skips fresh files and regenerates stale ones', () => {
+  const home = mkDir()
+  try {
+    const repo = join(home, 'Projects/demo-app')
+    mkdirSync(join(repo, 'ops/ci'), { recursive: true })
+    writeFileSync(join(repo, 'ops/ci/local-verify.ts'), '// verifier\n')
+    const rendered = renderFieldManual({ homeDir: home, projectsDir: join(home, 'Projects'), includeTimestamp: false })
+    assert.match(rendered.markdown, /node ops\/ci\/local-verify\.ts --verify-only/)
+
+    const outPath = join(home, DEFAULT_MANUAL_REL)
+    const first = refreshFieldManualIfStale({ homeDir: home, outPath, maxAgeSeconds: 3600, includeTimestamp: false })
+    assert.equal(first.refreshed, true)
+    assert.equal(existsSync(outPath), true)
+
+    const fresh = refreshFieldManualIfStale({ homeDir: home, outPath, maxAgeSeconds: 3600, includeTimestamp: false })
+    assert.equal(fresh.refreshed, false)
+
+    const oldTime = new Date(Date.now() - 7200 * 1000)
+    utimesSync(outPath, oldTime, oldTime)
+    const stale = refreshFieldManualIfStale({ homeDir: home, outPath, maxAgeSeconds: 3600, includeTimestamp: false })
+    assert.equal(stale.refreshed, true)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('siso-ci-stall-guard CLI passes --schema and --self-test', () => {
+  const env = { ...process.env, NODE_TEST_CONTEXT: undefined }
+  const sch = spawnSync(process.execPath, [join(ROOT, 'bin/siso-ci-stall-guard.ts'), '--schema'], { encoding: 'utf8', env })
+  assert.equal(sch.status, 0, sch.stderr)
+  assert.equal(JSON.parse(sch.stdout).id, 'siso-ci-stall-guard')
+  const st = spawnSync(process.execPath, [join(ROOT, 'bin/siso-ci-stall-guard.ts'), '--self-test'], { encoding: 'utf8', env })
+  assert.equal(st.status, 0, st.stderr)
+  assert.equal(JSON.parse(st.stdout).ok, true)
+})

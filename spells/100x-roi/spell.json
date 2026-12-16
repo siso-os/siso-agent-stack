@@ -1,0 +1,62 @@
+{
+  "schema": "siso.spell/1",
+  "id": "100x-roi",
+  "title": "Rank Competing Work by Measured 90-Day Payback",
+  "school": "divination",
+  "tier": "T1-ritual",
+  "version": "1.0.0",
+  "reviewBy": "2027-03-14",
+  "invocation": {
+    "auto": false,
+    "disableModelInvocation": true,
+    "triggers": [
+      "allocate engineering time",
+      "compare reusable tool and one-off fix",
+      "what should come next",
+      "roi ranking"
+    ],
+    "maxActivePeers": 7
+  },
+  "mana": {
+    "maxTokens": 8000,
+    "targetCastMs": 60000,
+    "preferredModelClass": "frontier"
+  },
+  "reagents": {
+    "binaries": [
+      "node"
+    ],
+    "paths": [],
+    "schemas": [],
+    "forbids": []
+  },
+  "counterspell": {
+    "machineGate": "node bin/siso-spell.ts verify .",
+    "falsifierCmd": "node bin/siso-spell.ts verify . && node bin/siso-bullshit-detector.ts spells/100x-roi/SPELL.md",
+    "exitContract": "0=pass,1=falsified,2=unmeasurable",
+    "realArtifactTier": "cli"
+  },
+  "ablation": {
+    "status": "untested",
+    "receiptPath": null,
+    "deltaPassRatePp": null,
+    "deltaCostPct": null
+  },
+  "evolution": {
+    "aftercastSubSpell": "spell-evolve",
+    "autoEvolve": true,
+    "maxLinesHardCap": 120,
+    "promotionPolicy": "ablation-gated",
+    "recursionDepthLimit": 0
+  },
+  "lineage": {
+    "peopleGraphIds": [
+      "alex-hormozi"
+    ],
+    "upstreamRepo": null,
+    "upstreamCommit": null,
+    "license": "MIT"
+  },
+  "compilesToCantrip": false,
+  "spellSha256": "7d87658ac015500a117df5d81d2659940072fa0f5cf9256658a82a239d39de3a"
+}

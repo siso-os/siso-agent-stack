@@ -1,0 +1,25 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+permissions:
+  contents: read
+env:
+  TZ: UTC
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18"
+      - run: npm run check
+      - run: npm run spells:verify
+      - run: node --test test/bullshit-detector.test.ts test/siso-forge.test.ts
+      - run: node --test --test-concurrency=4 $(ls test/*.test.ts | grep -vE 'bullshit-detector|siso-forge')
