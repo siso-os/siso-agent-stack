@@ -38,10 +38,10 @@ test('a fresh copy has SISO instructions and one versioned inventory', () => {
   assert.equal(existsSync(join(dir, legacy)), false)
   const receipt = JSON.parse(read(dir, fresh))
   assert.equal(receipt.tool, 'siso-agent-stack')
-  assert.equal(receipt.files.length, 20)
+  assert.equal(receipt.files.length, 22)
   for (const f of receipt.files) assert.doesNotMatch(read(dir, f.path), /\bcyto\b/i, f.path)
   assert.match(read(dir, 'AGENTS.stack.md'), /^# SISO agent stack/)
-  assert.equal(cli('cyto-install', ['--target', dir]).stdout.match(/^unchanged /gm)?.length, 20)
+  assert.equal(cli('cyto-install', ['--target', dir]).stdout.match(/^unchanged /gm)?.length, 22)
 })
 test('a legacy copy keeps its receipt, updates managed files and preserves local edits', () => {
   const dir = mkTmp(), root = copyStack(), path = 'skills/correct/SKILL.md'

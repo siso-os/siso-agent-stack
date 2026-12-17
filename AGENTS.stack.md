@@ -14,6 +14,8 @@ Open only the guide that changes your next decision.
 7. `code-search` — Locate a definition, caller or earlier decision.
 8. `siso-client-birth` — Verify a new client project in isolation.
 9. `bedrock-hub` — Find an on-demand guide for infrastructure or team decisions.
+10. `siso-deep-shard-audit` — Run a multi-model audit into shards, then distill.
+11. `siso-audit-worker` — Return audit evidence as a graded, sanitized shard.
 
 Start with the hub. Open other guides on request or when the task calls for them.
 Read `skills/<name>/SKILL.md` and `packets/<name>/SKILL.md` from the install root.
