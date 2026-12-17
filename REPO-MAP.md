@@ -24,7 +24,7 @@
 
 ## Agent Skills & On-Demand Packets
 
-- **Core skills (9):** `skills/100x-roi/SKILL.md`, `skills/bedrock-hub/SKILL.md`, `skills/code-search/SKILL.md`, `skills/correct/SKILL.md`, `skills/first-principles/SKILL.md`, `skills/poteto-engineering/SKILL.md`, `skills/showing-cool-demos/SKILL.md`, `skills/siso-client-birth/SKILL.md`, `skills/ui-design-bar/SKILL.md`
+- **Core skills (11):** `skills/100x-roi/SKILL.md`, `skills/bedrock-hub/SKILL.md`, `skills/code-search/SKILL.md`, `skills/correct/SKILL.md`, `skills/first-principles/SKILL.md`, `skills/poteto-engineering/SKILL.md`, `skills/showing-cool-demos/SKILL.md`, `skills/siso-audit-worker/SKILL.md`, `skills/siso-client-birth/SKILL.md`, `skills/siso-deep-shard-audit/SKILL.md`, `skills/ui-design-bar/SKILL.md`
 - **On-demand packets (10):** `packets/infra-client-credits-and-tiers/SKILL.md`, `packets/infra-colab-gpu/SKILL.md`, `packets/infra-free-compute-atlas/SKILL.md`, `packets/infra-gcp-spot/SKILL.md`, `packets/infra-local-models-radar/SKILL.md`, `packets/playbook-fleet-velocity/SKILL.md`, `packets/playbook-god-prompting/SKILL.md`, `packets/playbook-repo-map-and-stack-loop/SKILL.md`, `packets/playbook-rob-github-and-distill/SKILL.md`, `packets/vision-founder-north-star/SKILL.md`
 
 ## Spells 2.0 (`spells/`, 27) and Role Grimoires (`grimoires/`, 6)

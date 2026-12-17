@@ -6,7 +6,7 @@ import { ROOT } from '../src/brand.ts'
 import { DMI_KEY, loadPackets, loadSkills, parseFrontmatter, validateSkill, listPacketDirs, listSkillDirs, MAX_LINES } from '../src/skills.ts'
 import { SAMPLES, creatorList } from './helpers.ts'
 
-const EXPECTED = ['100x-roi', 'bedrock-hub', 'code-search', 'correct', 'first-principles', 'poteto-engineering', 'showing-cool-demos', 'siso-client-birth', 'ui-design-bar']
+const EXPECTED = ['100x-roi', 'bedrock-hub', 'code-search', 'correct', 'first-principles', 'poteto-engineering', 'showing-cool-demos', 'siso-audit-worker', 'siso-client-birth', 'siso-deep-shard-audit', 'ui-design-bar']
 const EXPECTED_PACKETS = [
   'infra-client-credits-and-tiers',
   'infra-colab-gpu',
@@ -93,9 +93,9 @@ test('a real creator token (hash list) is a leak in a skill', () => {
 // ---- the shipped pack ----
 const skills = loadSkills(ROOT)
 const packets = loadPackets(ROOT)
-test('the pack is exactly the nine curated skills and ten on-demand sub-skill packets', () => {
+test('the pack is exactly the eleven curated skills and ten on-demand sub-skill packets', () => {
   assert.deepEqual(listSkillDirs(ROOT), EXPECTED)
-  assert.equal(skills.length, 9)
+  assert.equal(skills.length, 11)
   assert.deepEqual(listPacketDirs(ROOT), EXPECTED_PACKETS)
   assert.equal(packets.length, 10)
 })

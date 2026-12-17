@@ -21,7 +21,7 @@ test('--check passes on the shipped stack with exit 0', () => {
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /boot: \d+ B of 2048/)
   assert.match(r.stdout, /brands: 2 checked/)
-  assert.match(r.stdout, /skills: 9 checked .* 15 leak checks/)
+  assert.match(r.stdout, /skills: 11 checked .* 15 leak checks/)
   assert.match(r.stdout, /packets: 10 checked .* 15 leak checks/)
   assert.match(r.stdout, /check: clean/)
 })

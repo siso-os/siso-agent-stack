@@ -1,7 +1,7 @@
 # SISO agent stack
 
 Use this repository to give a project the same agent instructions and reusable guides.
-An install copies one boot file, nine skills and ten reference guides into a directory
+An install copies one boot file, eleven skills and ten reference guides into a directory
 you choose. The project's own instructions can then point agents to `AGENTS.stack.md`.
 You can read the guides in this repository or run `npm run check` without installing anything.
 
@@ -128,7 +128,7 @@ Resolve guide paths from `.siso/portable/`. For example, open
 `.siso/portable/skills/correct/SKILL.md` for the project's version of `correct`.
 Keep the same installation root and Kit targets on updates.
 
-If you want all nine portable skills in Codex's catalog, use `.agents/` in place
+If you want all eleven portable skills in Codex's catalog, use `.agents/` in place
 of `.siso/portable/` on a fresh project. Check for personal names that overlap
 first. Our offline Codex 0.177.1 test listed both copies, including skills marked
 opt-in. Use explicit paths when a name occurs twice. The hub links
@@ -136,9 +136,9 @@ to the ten packets in either layout.
 
 ## Where to start
 
-- [Project instructions](AGENTS.stack.md) list the nine skills in under 2,048 bytes.
+- [Project instructions](AGENTS.stack.md) list the eleven skills in under 2,048 bytes.
 - [Bedrock Hub](skills/bedrock-hub/SKILL.md) is the one default route. Its ten reference
-  guides and the remaining eight skills are opt-in.
+  guides and the remaining ten skills are opt-in.
 - `clients/<acme|siso>/brand.json` contains the colors, typography and audience for a deck.
   The renderer checks contrast, design constraints and privacy before writing anything.
 
