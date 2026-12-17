@@ -2,9 +2,9 @@
 name: benchmark-checklist
 school: divination
 tier: T1-ritual
-description: Audit any performance claim across seven falsifiable checks (limiter, tuning, physical bounds, errors, repeatability, end-to-end share, and work execution) before reporting or deciding.
+description: Audit a performance claim with seven falsifiable checks: limiter, tuning, physical bounds, errors, repeatability, end-to-end share and work done.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # benchmark-checklist

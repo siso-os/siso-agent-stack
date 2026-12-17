@@ -4,7 +4,7 @@ school: evocation
 tier: T1-ritual
 description: Turn verified changes into a private, branded partner brief. Use when someone needs to understand a decision or see a specific improvement.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # showing-cool-demos

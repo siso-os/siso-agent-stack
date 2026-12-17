@@ -90,7 +90,7 @@ function checkRoutes(root: string, boot: string, skills: Skill[], packets: Skill
     for (const s of entries) {
       const file = `${folder}/${s.name}/SKILL.md`
       const enabled = s.data[DMI_KEY] !== 'true'
-      if (enabled !== (s === hub)) fail(file, 'only bedrock-hub can be enabled by default')
+      if (enabled !== (folder === 'skills')) fail(file, 'skills stay model-invocable; packets load through bedrock-hub')
       checkCommands(file, s.text)
     }
   }

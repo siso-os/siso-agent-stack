@@ -2,9 +2,9 @@
 name: spell-evolve
 school: meta-magic
 tier: T1-ritual
-description: Asynchronous aftercast sub-spell. Spins off a dedicated sub-agent to convert real cast friction, scars, or sharper principles into compressed, ablation-verified Spell upgrades.
+description: Turn real cast friction, scars or sharper principles into compressed, ablation-checked Spell upgrades, run by a separate sub-agent after a cast.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # spell-evolve

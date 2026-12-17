@@ -1,7 +1,6 @@
 ---
 name: correct
 description: Fix a demonstrated error at its source, check affected copies and prove the original failure cannot recur unnoticed. Use when the error is known.
-disable-model-invocation: true
 triggers:
   - a user or reviewer has identified a wrong result or stale claim
   - the same fault has reappeared in a second command, document or consumer

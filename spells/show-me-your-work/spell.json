@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": false,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "show me your work",
       "decision trail",
@@ -72,5 +72,5 @@
     "GQ-B06-001"
   ],
   "compilesToCantrip": false,
-  "spellSha256": "8c0951cd65da4cd578f71248d987f503e17b6430205c016b0d4aa090ed7e665d"
+  "spellSha256": "8d3ccfd52292e97ed9d5dee4f80fafbcce8f0184ca8639572cfddf875352ccf9"
 }

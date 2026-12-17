@@ -190,7 +190,7 @@ test('disable-model-invocation accepts true or false, refuses anything else, and
   assert.match(msgs('demo', good().replace('triggers:', `${DMI_KEY}: yes\ntriggers:`)).join(), /disable-model-invocation: must be true or false/)
   assert.match(msgs('demo', good().replace('triggers:', `${DMI_KEY}:\ntriggers:`)).join(), /disable-model-invocation/)
 })
-test('every skill and packet except bedrock-hub declares disable-model-invocation', () => {
-  const open = [...skills, ...packets].filter((s) => s.data[DMI_KEY] !== 'true').map((s) => s.name)
-  assert.deepEqual(open, ['bedrock-hub'])
+test('skills stay model-invocable and only packets, reached through bedrock-hub, declare disable-model-invocation', () => {
+  const wrong = [...skills.filter((s) => s.data[DMI_KEY] === 'true'), ...packets.filter((s) => s.data[DMI_KEY] !== 'true')]
+  assert.deepEqual(wrong.map((s) => s.name), [])
 })

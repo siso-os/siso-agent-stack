@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": false,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "locate runtime path",
       "who calls this",
@@ -58,5 +58,5 @@
     "license": "MIT"
   },
   "compilesToCantrip": false,
-  "spellSha256": "d03c130f128d8613848b60b301ee5d502d49d3d9d056dea73fe0a860449542bd"
+  "spellSha256": "6da1eb6ca2dd4822171ce17a9160d03b3c7a1ee5b4d5824b99e940865b17c762"
 }

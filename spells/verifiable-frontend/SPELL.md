@@ -2,9 +2,9 @@
 name: verifiable-frontend
 school: abjuration
 tier: T2-high
-description: Instrument React UI units with refactor-stable data-verify-* contracts and window.__verify handles, then observe live PASS/FAIL/BLOCKED/SKIP verdicts over CDP or T3 preview.
+description: Add data-verify-* contracts and window.__verify handles to React UI, then read live PASS/FAIL/BLOCKED/SKIP verdicts over CDP or T3 preview.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # verifiable-frontend

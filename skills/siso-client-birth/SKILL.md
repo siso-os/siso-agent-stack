@@ -1,7 +1,6 @@
 ---
 name: siso-client-birth
 description: Bring up a new client project in isolation and document what actually passed, from its brand profile through a working database transaction.
-disable-model-invocation: true
 triggers:
   - start a new client project or adapt an existing domain template
   - verify that a project can be handed to its next maintainer

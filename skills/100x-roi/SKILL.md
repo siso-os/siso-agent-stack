@@ -1,7 +1,6 @@
 ---
 name: 100x-roi
 description: Rank competing projects over 90 days using measured frequency, expected benefit, maintenance and risk. Use when deciding what should come next.
-disable-model-invocation: true
 triggers:
   - allocate limited engineering time across competing investments
   - compare a reusable tool, a one-off fix and leaving a workflow alone

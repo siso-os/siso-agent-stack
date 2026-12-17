@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": false,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "benchmark checklist",
       "vet benchmark",
@@ -74,5 +74,5 @@
     "GQ-B11-001"
   ],
   "compilesToCantrip": false,
-  "spellSha256": "9a74fd5cc156c77374577808c65a7ed6c66ebd654a00a32d01d9dde43918358e"
+  "spellSha256": "f0ef23d2553a23b698c8eff9a3e6b4d3f04a09e4c3bffef9251d67fd5c6b0d75"
 }

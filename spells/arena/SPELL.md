@@ -2,9 +2,9 @@
 name: arena
 school: conjuration
 tier: T2-high
-description: Run N isolated parallel candidates against one shared contract and rubric, cross-judge with an outside model family, pick the cleanest base, and graft winning parts before verifying.
+description: Run N isolated candidates against one contract and rubric, cross-judge with another model family, pick the cleanest base and graft winning parts.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # arena

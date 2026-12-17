@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": false,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "allocate engineering time",
       "compare reusable tool and one-off fix",
@@ -58,5 +58,5 @@
     "license": "MIT"
   },
   "compilesToCantrip": false,
-  "spellSha256": "7d87658ac015500a117df5d81d2659940072fa0f5cf9256658a82a239d39de3a"
+  "spellSha256": "3897bec9d4931c06b17477c5471cc7299c8abda8fda6014626075a23d46ec79d"
 }

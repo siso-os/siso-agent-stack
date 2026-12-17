@@ -79,7 +79,7 @@ test('runPreToolHook emits additionalContext JSON only on stalled passive wait a
     assert.ok(out)
     const parsed = JSON.parse(out)
     assert.equal(parsed.hookSpecificOutput.hookEventName, 'PreToolUse')
-    assert.match(parsed.hookSpecificOutput.additionalContext, /local-verify\.ts/)
+    assert.match(parsed.hookSpecificOutput.additionalContext, /Never merge on red; if main is red, fix main first\. Green means GitHub's required checks passed on the exact head\. Verify locally meanwhile \(.*local-verify\.ts/)
 
     assert.equal(runPreToolHook('not-json', { fetcher: offline }), null)
     assert.equal(runPreToolHook(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'npm test' } }), { fetcher: offline }), null)

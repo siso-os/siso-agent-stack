@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": false,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "new client project",
       "adapt domain template",
@@ -65,5 +65,5 @@
     "license": "MIT"
   },
   "compilesToCantrip": false,
-  "spellSha256": "3487e60edad2fcaa03180d8dd6a3fdc5843dff223fb618a8f7e5415c4606b9b0"
+  "spellSha256": "9672ee168662fedf1901780a8990e8c6989b2f03adba7723012999bac5619248"
 }

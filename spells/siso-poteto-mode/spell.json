@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": false,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "single bug",
       "regression",
@@ -76,5 +76,5 @@
     "recursionDepthLimit": 0
   },
   "compilesToCantrip": false,
-  "spellSha256": "fe1b285f86fc9655994e2fec00fb12758f8c2a5d6f31e27e01475c1f261c911b"
+  "spellSha256": "e40e9689c620394ecae67b27e76f8b474c27e8aebd5b328b10edb6bb3d7fd2af"
 }

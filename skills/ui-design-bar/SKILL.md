@@ -1,7 +1,6 @@
 ---
 name: ui-design-bar
 description: Review a user journey for readability, interaction and visual evidence. Use during layout work or before sharing a SISO page.
-disable-model-invocation: true
 triggers:
   - review a layout on a small phone and desktop
   - diagnose a misleading chart, inaccessible state or unclear primary action

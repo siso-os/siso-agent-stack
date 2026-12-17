@@ -1,7 +1,6 @@
 ---
 name: code-search
 description: Find a symbol, its real callers or the decision behind it. Use when text matches may include fixtures, generated files or unused exports.
-disable-model-invocation: true
 triggers:
   - locate the runtime path that actually handles a request
   - check whether working code already implements a proposed feature

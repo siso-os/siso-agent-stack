@@ -4,7 +4,7 @@ school: transmutation
 tier: T2-high
 description: Fix a demonstrated error at its source, check affected copies and prove the original failure cannot recur unnoticed. Use when the error is known.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # correct

@@ -4,7 +4,7 @@ school: divination
 tier: T1-ritual
 description: Trace non-obvious downstream breakage beyond a diff and prove the load-bearing safety fact by executing real code rather than writing prose.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # blast-radius
