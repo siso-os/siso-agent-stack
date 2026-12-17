@@ -4,7 +4,7 @@ school: abjuration
 tier: T1-ritual
 description: Review a user journey for readability, interaction and visual evidence. Use during layout work or before sharing a SISO page.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # ui-design-bar

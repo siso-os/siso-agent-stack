@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": false,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "blast radius",
       "what could this break",
@@ -73,5 +73,5 @@
     "GQ-B06-001"
   ],
   "compilesToCantrip": false,
-  "spellSha256": "26c4338d42ca01f6c78530d51c725a7443522b45e397293ad0472af6a3ec4b6c"
+  "spellSha256": "27458a5d0261880535413d364d94c58cad77a8ad2e2ff9cb0ba36cc2a08860c7"
 }

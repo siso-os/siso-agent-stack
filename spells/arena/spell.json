@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": false,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "arena",
       "arena this",
@@ -72,5 +72,5 @@
     "GQ-023"
   ],
   "compilesToCantrip": false,
-  "spellSha256": "707250f53f52feb6ea7b7f755c837bf3e769862ccb7160ffe6597db47cf66f2b"
+  "spellSha256": "317454af026f431182d6ef688b33a00a9851e5dc8e91e6371689d381fbca1442"
 }

@@ -2,9 +2,9 @@
 name: show-me-your-work
 school: divination
 tier: T1-ritual
-description: Maintain an append-only TSV decision trail for autonomous or multi-phase runs, audit every row against the execution transcript, and run a cross-model trail review before handoff.
+description: Keep an append-only TSV decision trail for long autonomous runs, audit each row against the transcript, and get a cross-model review before handoff.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # show-me-your-work

@@ -4,7 +4,7 @@ school: meta-magic
 tier: T2-high
 description: Decide whether to build, change or remove a component by tracing a user need to a measurable constraint. Use when a design seems inevitable.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # first-principles

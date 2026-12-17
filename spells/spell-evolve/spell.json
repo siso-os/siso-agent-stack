@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": true,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "aftercast observation",
       "spell friction",
@@ -79,5 +79,5 @@
     "GQ-B11-001"
   ],
   "compilesToCantrip": false,
-  "spellSha256": "d446cd751349cf0c498da7aec77a977b45c0530ff516b8edf2280320f0f72e17"
+  "spellSha256": "147e39fb19d9ca13c3aa8432d19bbeacbdeec2f8656c0e60d093e015fba94203"
 }

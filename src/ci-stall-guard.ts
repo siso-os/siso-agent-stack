@@ -198,7 +198,7 @@ export function evaluateCiStall(opts: {
   }
   const cmdHint = localVerifiers.length ? localVerifiers.slice(0, 2).join(' | ') : 'TZ=UTC npm run verify'
   const advisory = stalled
-    ? `[SISO CI-STALL GUARD] ${reason}. Do NOT wait on a dead runner — verify locally now (${cmdHint}) and inspect ~/.siso/SUPERCHARGED.md.`
+    ? `[SISO CI-STALL GUARD] ${reason}. Don't sit idle. Never merge on red; if main is red, fix main first. Green means GitHub's required checks passed on the exact head. Verify locally meanwhile (${cmdHint}); see ~/.siso/SUPERCHARGED.md.`
     : null
   return {
     schema: CAST_ABI_SCHEMA,

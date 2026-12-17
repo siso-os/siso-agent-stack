@@ -4,7 +4,7 @@ school: divination
 tier: T1-ritual
 description: Find a symbol, its real callers or the decision behind it. Use when text matches may include fixtures, generated files or unused exports.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # code-search

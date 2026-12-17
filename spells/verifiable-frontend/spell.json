@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": false,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "verifiable frontend",
       "verify surface",
@@ -70,5 +70,5 @@
     "GQ-B06-001"
   ],
   "compilesToCantrip": false,
-  "spellSha256": "316f8b84499527bbc8836b18148e32eb1d1067953813ac2825cb8767b398ea0d"
+  "spellSha256": "783499517e7b7df44e073f75cdf9b65f109d23dc4f7c6553ecd21d21491483d1"
 }

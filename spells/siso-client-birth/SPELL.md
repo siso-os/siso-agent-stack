@@ -4,7 +4,7 @@ school: conjuration
 tier: T3-mythic
 description: Bring up a new client project in isolation and document what actually passed, from its brand profile through a working database transaction.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # siso-client-birth

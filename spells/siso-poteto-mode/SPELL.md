@@ -4,7 +4,7 @@ school: transmutation
 tier: T2-high
 description: Fix one bug or regression end to end. Reproduce on a failing assertion, isolate root cause, apply the smallest fix, and prove on a real artifact tier.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # siso-poteto-mode

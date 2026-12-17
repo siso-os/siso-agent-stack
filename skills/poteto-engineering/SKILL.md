@@ -1,7 +1,6 @@
 ---
 name: poteto-engineering
 description: Choose the cheapest reliable layer that can prevent a repeated engineering mistake, and prove it with a failing example and a valid control.
-disable-model-invocation: true
 triggers:
   - decide whether a rule belongs in types, storage, tests, tooling or runtime
   - replace repeated instructions with a check that observes actual behavior

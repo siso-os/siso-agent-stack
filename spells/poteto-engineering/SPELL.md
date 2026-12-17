@@ -4,7 +4,7 @@ school: abjuration
 tier: T2-high
 description: Choose the cheapest reliable layer that can prevent a repeated engineering mistake, and prove it with a failing example and a valid control.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # poteto-engineering

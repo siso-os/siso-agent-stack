@@ -1,7 +1,6 @@
 ---
 name: first-principles
 description: Decide whether to build, change or remove a component by tracing a user need to a measurable constraint. Use when a design seems inevitable.
-disable-model-invocation: true
 triggers:
   - choose between a rewrite, a smaller change and keeping the current design
   - identify a physical or logical lower bound before optimizing a slow path

@@ -8,7 +8,7 @@
   "reviewBy": "2027-03-14",
   "invocation": {
     "auto": false,
-    "disableModelInvocation": true,
+    "disableModelInvocation": false,
     "triggers": [
       "review layout",
       "phone and desktop check",
@@ -57,5 +57,5 @@
     "license": "MIT"
   },
   "compilesToCantrip": false,
-  "spellSha256": "ef0f1dcdc6c918fa8189e6fac13affe2d26c66d7d916db677dfe719fb057c628"
+  "spellSha256": "27474b0c8706168136940b80a7a2158b9169ec819d1b07d8a5d8d2988d1cee64"
 }

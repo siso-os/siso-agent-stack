@@ -4,7 +4,7 @@ school: divination
 tier: T1-ritual
 description: Rank competing projects over 90 days using measured frequency, expected benefit, maintenance and risk. Use when deciding what should come next.
 reviewBy: "2027-03-14"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # 100x-roi

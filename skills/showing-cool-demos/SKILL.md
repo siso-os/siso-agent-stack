@@ -1,7 +1,6 @@
 ---
 name: showing-cool-demos
 description: Turn verified changes into a private, branded partner brief. Use when someone needs to understand a decision or see a specific improvement.
-disable-model-invocation: true
 triggers:
   - prepare a partner update from engineering results
   - render a before and after brief for a phone and desktop

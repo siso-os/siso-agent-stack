@@ -37,7 +37,7 @@ test('supercharged profile block stays strictly within byte budget and never pip
   assert.ok(bytes <= PROFILE_BLOCK_BUDGET, `block is ${bytes} B > ${PROFILE_BLOCK_BUDGET} B`)
   assert.ok(block.startsWith(SUPERCHARGED_BEGIN))
   assert.ok(block.endsWith(SUPERCHARGED_END))
-  assert.match(block, /SISO Supercharged Agent/)
+  assert.match(block, /SISO Supercharged Agent\*\*: decide & ship reversible work end-to-end\. Don't sit idle\. Never merge on red; if main is red, fix main first\. Green means GitHub's required checks passed on the exact head\./)
   assert.match(block, /~\/\.siso\/SUPERCHARGED\.md/)
   assert.match(block, /not preloaded into memory/)
   assert.doesNotMatch(block, /## 5\. Scenario Playbooks/)
@@ -88,7 +88,7 @@ test('renderFieldManual dynamically discovers Bedrock, SISO OS capabilities, loc
     assert.match(rendered.markdown, /v2\.99\.0/)
     assert.match(rendered.markdown, /`code-search` -> `siso-codegraph`/)
     assert.match(rendered.markdown, /ops\/warm-ci\/local-ci --mode pr/)
-    assert.match(rendered.markdown, /Remote CI Box Down, Offline, Thrashing/)
+    assert.match(rendered.markdown, /- Don't sit idle\. Never merge on red; if main is red, fix main first\. Green means GitHub's required checks passed on the exact head\.[\s\S]*Remote CI Box Down, Offline, Thrashing/)
     assert.match(rendered.markdown, /Steamroll & Unfuck/)
     assert.match(rendered.markdown, new RegExp(fakePg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   } finally {
