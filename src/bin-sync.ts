@@ -142,12 +142,18 @@ export function runBinSync(opts: BinSyncOptions = {}): BinSyncReport {
   }
 
   // 2. Optional --prune-bak: clean *.bak* litter and dangling symlinks (never touches regular non-bak user binaries)
-  if (pruneBak && existsSync(targetDir)) {
+  //    Always: a managed shim whose source is gone (a retired command) is removed, never left to fail.
+  if (existsSync(targetDir)) {
     for (const ent of readdirSync(targetDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const p = join(targetDir, ent.name)
       const st = lstatSync(p, { throwIfNoEntry: false })
       if (!st) continue
-      if (st.isSymbolicLink() && !existsSync(p)) {
+      const source = st.isFile() && !desired.has(ent.name) ? readFileSync(p, 'utf8').match(/^# managed-by: siso-bin-sync\n# source: (.+)$/m)?.[1] : undefined
+      if (source && !existsSync(source)) {
+        if (apply) unlinkSync(p)
+        actions.push({ name: ent.name, targetPath: p, kind: 'prune-dangling', applied: apply, reason: 'managed shim whose source is gone' })
+      } else if (!pruneBak) continue
+      else if (st.isSymbolicLink() && !existsSync(p)) {
         if (apply) unlinkSync(p)
         actions.push({ name: ent.name, targetPath: p, kind: 'prune-dangling', applied: apply, reason: 'dangling symlink' })
       } else if (st.isFile() && /\.bak(?:[._-].*)?$/i.test(basename(p))) {

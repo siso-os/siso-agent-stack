@@ -33,6 +33,8 @@ test('siso-bin-sync --dry-run plans without mutating disk, --apply creates execu
   writeFileSync(unmanagedCollide, '#!/bin/sh\necho custom-cast\n', { mode: 0o755 })
   writeFileSync(bakFile, 'stale backup')
   symlinkSync('/nonexistent/dangling/bin', danglingLink)
+  const retired = join(target, 'siso-owner-sync') // a managed shim whose command was retired
+  writeFileSync(retired, `#!/usr/bin/env bash\n${MANAGED_MARKER}\n# source: /nonexistent/bin/siso-owner-sync\nexec /nonexistent/bin/siso-owner-sync "$@"\n`, { mode: 0o755 })
 
   // 1. Dry-run must NOT mutate anything
   const dry = runBinSync({ targetDir: target, extraRepos: [extra], apply: false, pruneBak: true })
@@ -41,7 +43,7 @@ test('siso-bin-sync --dry-run plans without mutating disk, --apply creates execu
   assert.ok(dry.counts.created > 10)
   assert.equal(dry.counts.skippedUnmanaged, 1)
   assert.equal(dry.counts.prunedBak, 1)
-  assert.equal(dry.counts.prunedDangling, 1)
+  assert.equal(dry.counts.prunedDangling, 2)
   assert.equal(existsSync(bakFile), true, 'dry-run never deletes .bak')
   assert.equal(existsSync(join(target, 'siso-forge')), false, 'dry-run never creates shims')
 
@@ -51,6 +53,7 @@ test('siso-bin-sync --dry-run plans without mutating disk, --apply creates execu
   assert.equal(applied.mode, 'apply')
   assert.equal(existsSync(bakFile), false)
   assert.equal(existsSync(danglingLink), false)
+  assert.equal(existsSync(retired), false, 'a managed shim whose source is gone is removed')
   assert.equal(readFileSync(userTool, 'utf8'), '#!/bin/sh\necho user-owned\n')
   assert.equal(readFileSync(unmanagedCollide, 'utf8'), '#!/bin/sh\necho custom-cast\n')
 
