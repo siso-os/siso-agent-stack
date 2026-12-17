@@ -2,20 +2,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
 import {
   DEFAULT_MANUAL_REL,
-  PROFILE_BLOCK_BUDGET,
-  SUPERCHARGED_BEGIN,
-  SUPERCHARGED_END,
-  discoverDefaultProfiles,
-  editProfileContent,
   renderFieldManual,
-  renderSuperchargedBlock,
-  syncSuperchargedProfiles,
   writeFieldManual,
 } from '../src/field-manual.ts'
 import { LeakError } from '../src/leak.ts'
@@ -30,18 +23,6 @@ function runCli(args: readonly string[], env: NodeJS.ProcessEnv = process.env) {
     env: { ...env, NODE_TEST_CONTEXT: undefined },
   })
 }
-
-test('supercharged profile block stays strictly within byte budget and never pipes manual body', () => {
-  const block = renderSuperchargedBlock()
-  const bytes = Buffer.byteLength(block, 'utf8')
-  assert.ok(bytes <= PROFILE_BLOCK_BUDGET, `block is ${bytes} B > ${PROFILE_BLOCK_BUDGET} B`)
-  assert.ok(block.startsWith(SUPERCHARGED_BEGIN))
-  assert.ok(block.endsWith(SUPERCHARGED_END))
-  assert.match(block, /SISO Supercharged Agent\*\*: decide & ship reversible work end-to-end\. Don't sit idle\. Never merge on red; if main is red, fix main first\. Green means GitHub's required checks passed on the exact head\./)
-  assert.match(block, /~\/\.siso\/SUPERCHARGED\.md/)
-  assert.match(block, /not preloaded into memory/)
-  assert.doesNotMatch(block, /## 5\. Scenario Playbooks/)
-})
 
 test('renderFieldManual dynamically discovers Bedrock, SISO OS capabilities, local PG_BIN, kit pins, and local CI', () => {
   const home = mkHome()
@@ -117,111 +98,6 @@ test('renderFieldManual refuses to write if discovered metadata contains a leak 
   }
 })
 
-test('syncSuperchargedProfiles is dry-run safe, preserves sibling blocks, is idempotent, and cleanly removes', () => {
-  const home = mkHome()
-  try {
-    mkdirSync(join(home, '.claude'), { recursive: true })
-    mkdirSync(join(home, '.codex'), { recursive: true })
-    mkdirSync(join(home, '.gemini'), { recursive: true })
-    mkdirSync(join(home, '.config/claude-seat-a'), { recursive: true })
-
-    const claude = join(home, '.claude/CLAUDE.md')
-    const codex = join(home, '.codex/AGENTS.md')
-    const gemini = join(home, '.gemini/AGENTS.md')
-    const seat = join(home, '.config/claude-seat-a/CLAUDE.md')
-
-    const originalClaude = [
-      '<!-- BEGIN SISO TOKEN FACTORY -->',
-      'Keep TF.',
-      '<!-- END SISO TOKEN FACTORY -->',
-      '',
-      '<!-- BEGIN SISO OWNER CONTINUATION -->',
-      'Keep owner.',
-      '<!-- END SISO OWNER CONTINUATION -->',
-      '',
-      '<!-- BEGIN SISO AGENT STACK -->',
-      '@/some/profile/claude.md',
-      '<!-- END SISO AGENT STACK -->',
-      '',
-    ].join('\n')
-    writeFileSync(claude, originalClaude, { mode: 0o644 })
-    writeFileSync(codex, '# Codex\n', { mode: 0o600 })
-    writeFileSync(gemini, '# Gemini\n', { mode: 0o644 })
-    writeFileSync(seat, '<!-- BEGIN SISO AGENT STACK -->\n@seat\n<!-- END SISO AGENT STACK -->\n', { mode: 0o600 })
-
-    const discovered = discoverDefaultProfiles(home)
-    assert.equal(discovered.length, 4)
-
-    // Dry-run does not mutate
-    const dry = syncSuperchargedProfiles({ homeDir: home, mode: 'dry-run' })
-    assert.equal(dry.ok, true)
-    assert.equal(dry.counts.changed, 4)
-    assert.equal(readFileSync(claude, 'utf8'), originalClaude)
-
-    // Check fails before apply
-    const checkBefore = syncSuperchargedProfiles({ homeDir: home, mode: 'check' })
-    assert.equal(checkBefore.ok, false)
-    assert.equal(checkBefore.exitCode, 1)
-
-    // Apply installs cleanly and preserves permissions + sibling blocks
-    const applied = syncSuperchargedProfiles({ homeDir: home, mode: 'apply' })
-    assert.equal(applied.ok, true)
-    assert.equal(applied.counts.changed, 4)
-    const afterClaude = readFileSync(claude, 'utf8')
-    assert.ok(afterClaude.includes('Keep TF.'))
-    assert.ok(afterClaude.includes('Keep owner.'))
-    assert.ok(afterClaude.includes('@/some/profile/claude.md'))
-    assert.ok(afterClaude.includes(SUPERCHARGED_BEGIN))
-    assert.equal(statSync(codex).mode & 0o777, 0o600)
-
-    // Re-apply and check are 100% idempotent
-    const second = syncSuperchargedProfiles({ homeDir: home, mode: 'apply' })
-    assert.equal(second.ok, true)
-    assert.equal(second.counts.changed, 0)
-    assert.equal(second.counts.unchanged, 4)
-    const checkAfter = syncSuperchargedProfiles({ homeDir: home, mode: 'check' })
-    assert.equal(checkAfter.ok, true)
-
-    // Remove cleanly strips ONLY the supercharged block
-    const removed = syncSuperchargedProfiles({ homeDir: home, mode: 'remove' })
-    assert.equal(removed.ok, true)
-    assert.equal(removed.counts.changed, 4)
-    const afterRemove = readFileSync(claude, 'utf8')
-    assert.equal(afterRemove, originalClaude)
-    assert.ok(!afterRemove.includes(SUPERCHARGED_BEGIN))
-  } finally {
-    rmSync(home, { recursive: true, force: true })
-  }
-})
-
-test('syncSuperchargedProfiles refuses symlinks, non-instruction files, and corrupt duplicate markers', () => {
-  const home = mkHome()
-  try {
-    mkdirSync(join(home, '.claude'), { recursive: true })
-    const realTarget = join(home, 'real.md')
-    const linkProfile = join(home, '.claude/CLAUDE.md')
-    writeFileSync(realTarget, '# Real\n')
-    symlinkSync(realTarget, linkProfile)
-
-    const corrupt = join(home, 'AGENTS.md')
-    writeFileSync(corrupt, `${SUPERCHARGED_BEGIN}\na\n${SUPERCHARGED_END}\n${SUPERCHARGED_BEGIN}\nb\n${SUPERCHARGED_END}\n`)
-
-    const badName = join(home, 'settings.json')
-    writeFileSync(badName, '{}')
-
-    const rep = syncSuperchargedProfiles({ homeDir: home, profiles: [linkProfile, corrupt, badName], mode: 'apply' })
-    assert.equal(rep.ok, false)
-    assert.equal(rep.counts.refused, 3)
-    assert.equal(readFileSync(realTarget, 'utf8'), '# Real\n')
-    assert.equal(readFileSync(badName, 'utf8'), '{}')
-
-    const badEdit = editProfileContent(`${SUPERCHARGED_END}\n${SUPERCHARGED_BEGIN}\n`, renderSuperchargedBlock())
-    assert.equal(badEdit.ok, false)
-  } finally {
-    rmSync(home, { recursive: true, force: true })
-  }
-})
-
 test('CLI supports --schema, --self-test, --stdout, and --json end-to-end', () => {
   const sch = runCli(['--schema'])
   assert.equal(sch.status, 0, sch.stderr)
@@ -235,12 +111,15 @@ test('CLI supports --schema, --self-test, --stdout, and --json end-to-end', () =
   try {
     mkdirSync(join(home, '.codex'), { recursive: true })
     writeFileSync(join(home, '.codex/AGENTS.md'), '# Codex\n')
-    const run = runCli(['--home', home, '--install-profiles', '--apply', '--json', '--no-timestamp'])
+    // Seat files are siso-stack install's alone: the old profile flags are refused before any write.
+    for (const flag of ['--install-profiles', '--remove', '--profile=x']) assert.equal(runCli(['--home', home, flag]).status, 2, flag)
+    assert.equal(existsSync(join(home, DEFAULT_MANUAL_REL)), false)
+    const run = runCli(['--home', home, '--json', '--no-timestamp'])
     assert.equal(run.status, 0, run.stderr)
     const body = JSON.parse(run.stdout)
     assert.equal(body.ok, true)
     assert.equal(body.manual.written, true)
-    assert.equal(body.profiles.counts.changed, 1)
+    assert.equal(readFileSync(join(home, '.codex/AGENTS.md'), 'utf8'), '# Codex\n')
     assert.equal(existsSync(join(home, DEFAULT_MANUAL_REL)), true)
   } finally {
     rmSync(home, { recursive: true, force: true })
