@@ -1,30 +1,11 @@
-// Tests for UADP autonomy parity across Claude, Codex, Gemini profiles and owner-continuation skill.
+// UADP autonomy in the field manual and the owner-continuation skill (seat text is siso-stack install's: sisodias/siso).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
-import { PROFILE_BLOCK_BUDGET, renderFieldManual, renderSuperchargedBlock, syncSuperchargedProfiles } from '../src/field-manual.ts'
-
-test('UADP supercharged block stays within budget and renders identically across Claude, Codex, and Gemini', () => {
-  const block = renderSuperchargedBlock()
-  assert.ok(Buffer.byteLength(block, 'utf8') <= PROFILE_BLOCK_BUDGET)
-  assert.match(block, /Pause ONLY for ⛔/)
-  assert.match(block, /Never end in a question unless ⛔/)
-  const home = mkdtempSync(join(tmpdir(), 'siso-uadp-parity-'))
-  try {
-    for (const dir of ['.claude', '.codex', '.gemini']) mkdirSync(join(home, dir), { recursive: true })
-    const targets = [join(home, '.claude/CLAUDE.md'), join(home, '.codex/AGENTS.md'), join(home, '.gemini/GEMINI.md')]
-    for (const f of targets) writeFileSync(f, '# Existing\n')
-    const res = syncSuperchargedProfiles({ homeDir: home, mode: 'apply' })
-    assert.equal(res.ok, true)
-    assert.equal(res.counts.changed, 3)
-    for (const f of targets) assert.ok(readFileSync(f, 'utf8').includes(block), `${f} missing UADP block`)
-  } finally {
-    rmSync(home, { recursive: true, force: true })
-  }
-})
+import { renderFieldManual } from '../src/field-manual.ts'
 
 test('field manual and owner-continuation skill enforce the 4 UADP walls without vague approval pauses', () => {
   const home = mkdtempSync(join(tmpdir(), 'siso-uadp-manual-'))

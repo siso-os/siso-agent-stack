@@ -1,5 +1,5 @@
 // src/field-manual.ts — Renders and atomically writes the auto-generated on-demand SISO Supercharged Agent Field Manual.
-// Re-exports profile sync + machine discovery primitives. OSS-clean: zero hardcoded client names or private paths.
+// Re-exports machine discovery primitives. OSS-clean: zero hardcoded client names or private paths.
 import { createHash } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -9,10 +9,9 @@ import { ROOT } from './brand.ts'
 import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK } from './forge/forge-core.ts'
 import { assertNoLeaks } from './leak.ts'
 import { discoverEcosystem, discoverMachineCapabilities, type EcosystemSnapshot, type MachineSnapshot } from './field-manual-scan.ts'
-import { DEFAULT_MANUAL_REL } from './field-manual-profiles.ts'
 
 export * from './field-manual-scan.ts'
-export * from './field-manual-profiles.ts'
+export const DEFAULT_MANUAL_REL = '.siso/SUPERCHARGED.md'
 
 export interface FieldManualOptions {
   readonly homeDir?: string
