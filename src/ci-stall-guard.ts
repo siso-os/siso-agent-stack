@@ -88,6 +88,8 @@ export function detectGitHubRepo(cwd: string = process.cwd()): string | null {
 export function detectLocalVerifiers(cwd: string = process.cwd()): string[] {
   const root = resolve(cwd)
   const out: string[] = []
+  if (existsSync(join(root, 'ops/ci/halo-ci'))) out.push('ops/ci/halo-ci pr')
+  else if (existsSync(join(root, 'ops/ci/halo-ci.ts'))) out.push('TZ=UTC node ops/ci/halo-ci.ts pr')
   if (existsSync(join(root, 'ops/ci/local-verify.ts'))) out.push('node ops/ci/local-verify.ts --verify-only')
   const warmDir = join(root, 'ops/warm-ci')
   try {
