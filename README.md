@@ -44,56 +44,10 @@ The project boot file routes to the owner guide and has a fallback for portable 
 Change the decision rule in [one file](profiles/owner-continuation/SKILL.md). The personal
 profile block is a stable pointer. Updating the guide leaves those instructions untouched.
 
-For all projects using a personal agent profile, the optional [owner installer](bin/siso-owner-profile.py)
-places [the full guide](profiles/owner-continuation/SKILL.md) in the user skill directory and adds a
-marked rule to the existing instruction files you select. It can link other existing skill catalogs to
-the same guide. Use Python 3.9 or newer on a Unix host. Run separately for each authorized user.
-The installer never selects profiles by scanning the machine.
-
-For example, to preview a single Codex profile and then install it, run
-
-```sh
-python3 bin/siso-owner-profile.py --check --profile .codex/AGENTS.md
-python3 bin/siso-owner-profile.py --apply --profile .codex/AGENTS.md
-python3 bin/siso-owner-profile.py --check
-```
-
-Paths are relative to the user's home. Repeat `--profile` for each profile. For Claude Code, use
-`--profile .claude/CLAUDE.md --catalog .claude/skills`. For Antigravity, use
-`--profile .gemini/AGENTS.md --catalog .gemini/config/skills`. Select only the existing paths
-that each host loads. The profile installer changes no provider settings or permissions.
-The [evidence helper](profiles/owner-continuation/EVIDENCE.md) is read-only. This guide can
-change the next action during a turn. A finished session still needs a real return event to resume.
-
-- A plain run or `--check` reads the selected profiles plus the local inventory. Exit 0 means
-  current, 1 means changes are pending, and 2 means a conflict or invalid input.
-- On updates, run `--apply` without paths to refresh the recorded installation. It keeps
-  unrelated instructions and refuses modified managed text, conflicting links or edited copies.
-  A pre-existing matching guide stays outside installer ownership unless `--adopt-matching`
-  is specified with `--apply`. Only adopt copies intended to be updated and removed together.
-- `--remove` removes the managed blocks, owned guide files and catalog links for this user.
-  The local inventory at `.local/share/siso-owner-profile/managed.json` stores paths and hashes.
-  No existing instruction text is copied into the inventory. Run one install at a time per home.
-- If an old instruction file or catalog directory disappears, an update reports and retires
-  that missing target. Explicitly requested missing files, a missing last profile or a conflicting
-  link still require attention. Locally modified files are never silently retired.
-- Run `python3 -B -m unittest discover -s test -p 'test_*.py'` for installation, recovery,
-  coverage and offline two-machine rehearsals. Check discovery separately in each runtime.
-
-### Maintain more than one machine
-
-Run `bin/siso-owner-sync --check build-host` from the clean main checkout. Replace
-`build-host` with an authorized SSH alias. Omit it to check only this machine.
-After updating the local checkout to the reviewed origin/main revision,
-`bin/siso-owner-sync --apply build-host` preflights both installations, applies and
-checks them. Repeating it on the same revision should report no changes.
-
-Use only on machines that already have the user profile and the same repository in
-`~/Projects/siso-agent-stack`. An older clean peer checkout is fast-forwarded during
-preflight only if the remote main matches the selected revision. This step can advance
-the peer checkout before a profile conflict is discovered. Updates are local transactions.
-If a machine goes offline during a release, rerun the same command when it returns.
-The script never starts a model or changes a provider setting.
+The opt-in owner installer and its sync wrapper were retired: `siso-stack install` is the one writer of
+seat instruction files. The guide stays readable and the [evidence helper](profiles/owner-continuation/EVIDENCE.md)
+is read-only. This guide can change the next action during a turn. A finished session still needs a real return
+event to resume.
 
 For evidence checks, `cases` now requires the independent receiver digest for a
 successful default exit. Existing coverage-only diagnostics must pass `--coverage-only`.
