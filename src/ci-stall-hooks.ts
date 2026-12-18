@@ -9,6 +9,11 @@ import { listSubdirs } from './field-manual-scan.ts'
 export const REFRESH_HOOK_CMD = 'siso-field-manual --refresh-if-stale 3600 --quiet'
 export const STALL_HOOK_CMD = 'siso-ci-stall-guard --hook'
 export const STALL_HOOK_MATCHER = '^(Bash|mcp__t3-code__watch_pull_request|watch_pull_request)$'
+// Claude: the nudge always exits 0, so a process per Bash call is pure cost (98 ms x ~7,500 calls/day on the Mini).
+// Watch-tool calls match by name; Bash only when the command contains `gh` (the nudge fires on gh pr checks --watch,
+// gh run watch and sleep-then-gh polls only). Codex keeps the single matcher: its hook schema has no `if`.
+export const STALL_WATCH_MATCHER = '^(mcp__t3-code__watch_pull_request|watch_pull_request)$'
+export const STALL_BASH_IF = 'Bash(*gh *)'
 
 export type HookActionKind = 'update' | 'remove' | 'unchanged' | 'skip-missing' | 'refused'
 export interface HookSyncAction {
@@ -31,7 +36,7 @@ export interface HookSyncReport {
   readonly costUsd: 0
 }
 
-type HookEntry = { type?: string; command?: string; timeout?: number }
+type HookEntry = { type?: string; command?: string; timeout?: number; if?: string }
 type HookGroup = { matcher?: string; hooks?: HookEntry[] }
 
 function hasCmd(groups: HookGroup[], cmd: string): boolean {
@@ -53,6 +58,7 @@ function stripCmd(groups: HookGroup[], cmd: string): { next: HookGroup[]; remove
 export function editHookConfig(
   doc: Record<string, unknown>,
   remove: boolean,
+  target: 'claude' | 'codex' = 'claude',
 ): { changed: boolean; next: Record<string, unknown> } {
   const clone = JSON.parse(JSON.stringify(doc)) as Record<string, unknown>
   const hooksObj = (clone.hooks && typeof clone.hooks === 'object' && !Array.isArray(clone.hooks)
@@ -73,9 +79,18 @@ export function editHookConfig(
       hooksObj.SessionStart = sessionStart
       changed = true
     }
-    if (!hasCmd(preTool, STALL_HOOK_CMD)) {
-      preTool.push({ matcher: STALL_HOOK_MATCHER, hooks: [{ type: 'command', command: STALL_HOOK_CMD, timeout: 5 }] })
-      hooksObj.PreToolUse = preTool
+    const want: HookGroup[] = target === 'codex'
+      ? [{ matcher: STALL_HOOK_MATCHER, hooks: [{ type: 'command', command: STALL_HOOK_CMD, timeout: 5 }] }]
+      : [
+          { matcher: STALL_WATCH_MATCHER, hooks: [{ type: 'command', command: STALL_HOOK_CMD, timeout: 5 }] },
+          { matcher: '^Bash$', hooks: [{ type: 'command', command: STALL_HOOK_CMD, timeout: 5, if: STALL_BASH_IF }] },
+        ]
+    const have = preTool.filter((g) => Array.isArray(g.hooks) && g.hooks.some((h) => h?.command === STALL_HOOK_CMD))
+    // Only groups that hold nothing but the nudge are compared; an install from before this change (matcher with Bash,
+    // no `if`) differs from `want`, so it is replaced. A shared group is left to stripCmd, which keeps the other hooks.
+    if (JSON.stringify(have) !== JSON.stringify(want)) {
+      const p = stripCmd(preTool, STALL_HOOK_CMD)
+      hooksObj.PreToolUse = [...p.next, ...want]
       changed = true
     }
   }
@@ -160,7 +175,7 @@ export function syncStallHooks(opts: {
       refused++
       continue
     }
-    const res = editHookConfig(parsed as Record<string, unknown>, opts.mode === 'remove')
+    const res = editHookConfig(parsed as Record<string, unknown>, opts.mode === 'remove', target.endsWith('hooks.json') ? 'codex' : 'claude')
     if (!res.changed) {
       actions.push({ path: target, kind: 'unchanged', applied: false })
       unchanged++

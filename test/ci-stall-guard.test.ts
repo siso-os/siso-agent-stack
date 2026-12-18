@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
 import { detectLocalVerifiers, evaluateCiStall, isPassiveCiWait, runPreToolHook, type RunnerFetcher } from '../src/ci-stall-guard.ts'
-import { REFRESH_HOOK_CMD, STALL_HOOK_CMD, syncStallHooks } from '../src/ci-stall-hooks.ts'
+import { REFRESH_HOOK_CMD, STALL_BASH_IF, STALL_HOOK_CMD, STALL_HOOK_MATCHER, STALL_WATCH_MATCHER, syncStallHooks } from '../src/ci-stall-hooks.ts'
 import { DEFAULT_MANUAL_REL, refreshFieldManualIfStale, renderFieldManual } from '../src/field-manual.ts'
 
 const mkDir = () => mkdtempSync(join(tmpdir(), 'siso-ci-stall-test-'))
@@ -132,6 +132,34 @@ test('syncStallHooks preserves existing hooks/settings, is idempotent, removes c
     const ref = syncStallHooks({ targets: [link], mode: 'apply' })
     assert.equal(ref.ok, false)
     assert.equal(ref.counts.refused, 1)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('stall hook: Claude runs it for watch tools and gh-in-Bash only; Codex keeps one matcher; old installs migrate once', () => {
+  const home = mkDir()
+  try {
+    mkdirSync(join(home, '.claude'), { recursive: true })
+    mkdirSync(join(home, '.codex'), { recursive: true })
+    const claude = join(home, '.claude/settings.json')
+    const codex = join(home, '.codex/hooks.json')
+    const old = { hooks: { PreToolUse: [{ matcher: STALL_HOOK_MATCHER, hooks: [{ type: 'command', command: STALL_HOOK_CMD, timeout: 5 }] }] } }
+    writeFileSync(claude, JSON.stringify(old))
+    writeFileSync(codex, JSON.stringify(old))
+    assert.equal(syncStallHooks({ homeDir: home, mode: 'apply' }).ok, true)
+    const stall = (f: string) => (JSON.parse(readFileSync(f, 'utf8')).hooks.PreToolUse as Array<{ matcher: string; hooks: Array<{ command: string; if?: string }> }>)
+      .filter((g) => g.hooks.some((h) => h.command === STALL_HOOK_CMD))
+    const c = stall(claude)
+    assert.deepEqual(c.map((g) => g.matcher), [STALL_WATCH_MATCHER, '^Bash$'])
+    assert.equal(c[0].hooks[0].if, undefined)
+    assert.equal(c[1].hooks[0].if, STALL_BASH_IF)
+    assert.ok(!c[0].matcher.includes('Bash'))
+    assert.deepEqual(stall(codex).map((g) => g.matcher), [STALL_HOOK_MATCHER])
+    assert.equal(stall(codex)[0].hooks[0].if, undefined)
+    assert.equal(syncStallHooks({ homeDir: home, mode: 'apply' }).counts.changed, 0) // stable after migration
+    assert.equal(syncStallHooks({ homeDir: home, mode: 'remove' }).ok, true)
+    assert.equal(stall(claude).length, 0)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
