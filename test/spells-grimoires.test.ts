@@ -12,10 +12,10 @@ import { ALL_SPELLS, FLAGSHIP, GRIMOIRES, TODAY, copySpells, quiet, readJson } f
 const gpath = (root: string, name: string) => join(root, 'grimoires', `${name}.json`)
 const gfind = (root: string) => verifyCatalog(root, TODAY).findings.map((f) => `${f.code}: ${f.msg}`).join('\n')
 
-test('the shipped catalog holds 42 spells in 10 grimoires of 1..7 peers with no orphan', () => {
+test('the shipped catalog holds 43 spells in 10 grimoires of 1..7 peers with no orphan', () => {
   const rep = verifyCatalog(ROOT, TODAY)
   assert.deepEqual(rep.findings, [])
-  assert.equal(ALL_SPELLS.length, 42)
+  assert.equal(ALL_SPELLS.length, 43)
   assert.deepEqual(rep.grimoires.map((g) => g.id), GRIMOIRES)
   for (const g of rep.grimoires) assert.ok(g.spells.length >= 1 && g.spells.length <= 7, g.id)
   assert.deepEqual([...new Set(rep.grimoires.flatMap((g) => g.spells))].sort(), ALL_SPELLS)
