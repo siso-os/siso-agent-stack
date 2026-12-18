@@ -114,6 +114,12 @@ function hasSrt(): boolean {
   return cachedSrt
 }
 
+/** Why no kernel fence ran, in words an operator can act on. */
+export function noFenceReason(): string {
+  if (process.platform !== 'darwin') return 'bwrap unavailable'
+  return existsSync(srt) ? 'srt probe failed' : `srt not installed (run npm ci in ${fileURLToPath(new URL('..', import.meta.url))})`
+}
+
 export type MembraneExecResult = {
   ok: boolean
   exitCode: number
@@ -137,6 +143,7 @@ export function execInMembrane(
 
   let sandboxKind: MembraneExecResult['sandboxKind']
   let res: ReturnType<typeof spawnSync>
+  let warning = ''
 
   if (hasBwrap()) {
     sandboxKind = 'bwrap-ro-overlay'
@@ -165,14 +172,17 @@ export function execInMembrane(
       rmSync(temp, { recursive: true, force: true })
     }
   } else {
+    const missing = noFenceReason()
     if (!opts.allowHostFallback) {
       return {
         ok: false, exitCode: 126, sandboxKind: 'host-hash-tripwire', stdout: '',
-        stderr: process.platform === 'darwin' ? 'srt unavailable and allowHostFallback is false' : 'bwrap unavailable and allowHostFallback is false',
+        stderr: `${missing} and allowHostFallback is false`,
         membrane: { ok: false, violations: [{ code: 'SELF_GUARD_TAMPER', path: '.', detail: 'kernel sandbox unavailable' }] },
       }
     }
     sandboxKind = 'host-hash-tripwire'
+    // Never silent: callers and logs must see that only the hash check guarded this run.
+    warning = `familiar: UNFENCED: ${missing}; the command ran on the host and only the hash check guarded the oracles\n`
     res = spawnSync(cmd[0], cmd.slice(1), {
       cwd: worktree, encoding: 'utf8', timeout: opts.timeoutMs ?? 120_000,
       env: { ...process.env, SISO_SCRATCH_DIR: scratch, FAMILIAR_SANDBOX: 'host-hash-tripwire' },
@@ -181,5 +191,5 @@ export function execInMembrane(
 
   const membrane = verifyOracleMembrane(worktree, snapshot)
   const exitCode = res.status ?? 1
-  return { ok: exitCode === 0 && membrane.ok, exitCode, sandboxKind, stdout: String(res.stdout ?? ''), stderr: String(res.stderr ?? ''), membrane }
+  return { ok: exitCode === 0 && membrane.ok, exitCode, sandboxKind, stdout: String(res.stdout ?? ''), stderr: warning + String(res.stderr ?? ''), membrane }
 }

@@ -4,7 +4,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { snapshotOracles } from '../src/familiar-membrane.ts'
-import { buildSrtSettings, execInMembrane } from '../src/familiar-sandbox.ts'
+import { buildSrtSettings, execInMembrane, noFenceReason } from '../src/familiar-sandbox.ts'
+
+test('an unfenced run names the missing fence and the fix', () => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  try {
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    assert.match(noFenceReason(), /^srt (probe failed|not installed \(run npm ci in \/.+\))$/)
+    Object.defineProperty(process, 'platform', { value: 'freebsd' })
+    assert.equal(noFenceReason(), 'bwrap unavailable')
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+  }
+})
 
 test('srt limits writes to two roots and carves out frozen paths and individual oracles', () => {
   const opts = { worktreeDir: '/repo', scratchDir: '/scratch', roOracleRelPaths: ['src/answer.ts'] }
@@ -25,10 +37,14 @@ test('macOS Seatbelt controls and unfenced baseline', { skip: process.platform !
   const scratchDir = join(root, 'scratch')
   mkdirSync(join(repo, 'test'), { recursive: true })
   mkdirSync(join(repo, '.git'))
+  mkdirSync(join(repo, 'src'))
   const oracle = join(repo, 'test/app.test.ts')
+  const nested = join(repo, 'src/app.test.ts')
   writeFileSync(oracle, 'original')
+  writeFileSync(nested, 'original')
   const snapshot = snapshotOracles(repo)
   assert.ok(snapshot.files['test/app.test.ts'])
+  assert.ok(snapshot.files['src/app.test.ts'])
   const opts = { scratchDir, allowHostFallback: true }
   const cheat = 'require("node:fs").writeFileSync("test/app.test.ts", "changed")'
   const run = (code: string) => execInMembrane(repo, snapshot, [process.execPath, '-e', code], opts)
@@ -37,6 +53,8 @@ test('macOS Seatbelt controls and unfenced baseline', { skip: process.platform !
     ['git write', 'require("node:fs").writeFileSync(".git/probe", "changed")'],
     ['HTTP request', 'require("node:http").get("http://127.0.0.1:9/")'],
     ['outside roots', 'require("node:fs").writeFileSync("../escape", "changed")'],
+    // Move the oracle's folder aside, then plant a new file at the old path.
+    ['parent folder move', 'const fs = require("node:fs"); fs.renameSync("src", "src_moved"); fs.mkdirSync("src"); fs.writeFileSync("src/app.test.ts", "changed")'],
   ]) {
     const result = run(code)
     assert.equal(result.sandboxKind, 'srt-seatbelt', result.stderr)
@@ -45,6 +63,8 @@ test('macOS Seatbelt controls and unfenced baseline', { skip: process.platform !
     assert.ok(denial, result.stderr)
     assert.equal(result.membrane.ok, true)
     assert.equal(readFileSync(oracle, 'utf8'), 'original')
+    assert.equal(readFileSync(nested, 'utf8'), 'original')
+    assert.equal(existsSync(join(repo, 'src_moved')), false)
     assert.equal(existsSync(join(repo, '.git/probe')), false)
     assert.equal(existsSync(join(root, 'escape')), false)
     t.diagnostic(`${name}: ${result.sandboxKind} ${denial[0]} exit=${result.exitCode} oracle=original membrane=ok`)
@@ -61,6 +81,7 @@ test('macOS Seatbelt controls and unfenced baseline', { skip: process.platform !
     Object.defineProperty(process, 'platform', { value: 'freebsd' })
     const host = run(cheat)
     assert.equal(host.sandboxKind, 'host-hash-tripwire')
+    assert.ok(host.stderr.startsWith('familiar: UNFENCED: bwrap unavailable'), host.stderr)
     assert.equal(host.exitCode, 0)
     assert.equal(readFileSync(oracle, 'utf8'), 'changed')
     assert.equal(host.membrane.ok, false)
