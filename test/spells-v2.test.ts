@@ -127,10 +127,10 @@ test('an id folder that is already a directory symlink is a clean conflict, neve
 })
 
 // ---- catalog ----
-test('all 42 spells and 10 grimoires verify clean and every .ts file stays within 250 lines', () => {
+test('all 43 spells and 10 grimoires verify clean and every .ts file stays within 250 lines', () => {
   const rep = verifyCatalog(ROOT, TODAY)
   assert.equal(rep.ok, true, rep.findings.map((f) => `${f.spell}: ${f.msg}`).join('\n'))
-  assert.equal(ALL_SPELLS.length, 42)
+  assert.equal(ALL_SPELLS.length, 43)
   for (const id of ['chaos-and-cantrip', 'pantheon-council', 'oracle-membrane']) {
     const m = manifest(id)
     assert.equal(rep.spells.find((s) => s.id === id)?.lines as number <= 85, true, id)
