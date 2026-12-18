@@ -1,6 +1,8 @@
-// Familiar v0 kernel sandbox: Linux bubblewrap (bwrap) roOverlays over frozen dirs + .git + oracle files.
+// Kernel fences for Familiar verification commands.
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 import { normalizeRelPath } from './familiar-policy.ts'
 import { verifyOracleMembrane, type GuardViolation, type OracleSnapshot } from './familiar-membrane.ts'
@@ -70,16 +72,58 @@ export function buildBwrapArgs(opts: {
   return args
 }
 
+// Use the pinned package beside this installation, never a verifier-controlled PATH entry.
+const srt = fileURLToPath(new URL('../node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js', import.meta.url))
+let cachedSrt: boolean | undefined
+
+export function buildSrtSettings(opts: {
+  worktreeDir: string
+  scratchDir: string
+  roOracleRelPaths: readonly string[]
+  allowNet?: boolean
+}) {
+  const worktree = resolve(opts.worktreeDir)
+  const scratch = resolve(opts.scratchDir)
+  // srt interprets glob characters in existing roots as patterns as well as literals.
+  if ([worktree, scratch].some(root => /[*?\[\]]/.test(root))) throw new Error('Unsafe glob in srt write root')
+  const protectedPaths = [...FROZEN_DIR_ROOTS, ...opts.roOracleRelPaths.map(normalizeRelPath).filter(rel => rel !== null)]
+  return {
+    // srt 0.0.83 rejects "*" in allowedDomains. Even allowNet must fail closed.
+    network: { allowedDomains: [], deniedDomains: ['*'], strictAllowlist: true },
+    filesystem: {
+      denyRead: [],
+      allowWrite: [worktree, scratch],
+      denyWrite: [...protectedPaths.map(rel => join(worktree, rel)), '/tmp/claude', '/private/tmp/claude'],
+    },
+  }
+}
+
+function hasSrt(): boolean {
+  if (process.platform !== 'darwin') return false
+  if (cachedSrt === undefined) {
+    const home = mkdtempSync(join(tmpdir(), 'familiar-probe-'))
+    try {
+      const probe = spawnSync(process.execPath, [srt, '--', '/usr/bin/true'], {
+        cwd: home, env: { ...process.env, HOME: home }, timeout: 5000, stdio: 'ignore',
+      })
+      cachedSrt = probe.status === 0
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }
+  return cachedSrt
+}
+
 export type MembraneExecResult = {
   ok: boolean
   exitCode: number
-  sandboxKind: 'bwrap-ro-overlay' | 'host-hash-tripwire'
+  sandboxKind: 'bwrap-ro-overlay' | 'srt-seatbelt' | 'host-hash-tripwire'
   stdout: string
   stderr: string
   membrane: { ok: boolean; violations: GuardViolation[] }
 }
 
-/** Run a command inside kernel bwrap roOverlays (never falls back to host from child stderr!) and verify zero oracle tamper. */
+/** Run a command under the available kernel fence (never falls back to host from child stderr!) and verify zero oracle tamper. */
 export function execInMembrane(
   repoDir: string,
   snapshot: OracleSnapshot,
@@ -91,7 +135,7 @@ export function execInMembrane(
   const scratch = resolve(opts.scratchDir)
   mkdirSync(join(scratch, 'home'), { recursive: true })
 
-  let sandboxKind: 'bwrap-ro-overlay' | 'host-hash-tripwire'
+  let sandboxKind: MembraneExecResult['sandboxKind']
   let res: ReturnType<typeof spawnSync>
 
   if (hasBwrap()) {
@@ -101,11 +145,30 @@ export function execInMembrane(
       buildBwrapArgs({ worktreeDir: worktree, scratchDir: scratch, roOracleRelPaths: Object.keys(snapshot.files), cmd, allowNet: opts.allowNet }),
       { encoding: 'utf8', timeout: opts.timeoutMs ?? 120_000 },
     )
+  } else if (hasSrt()) {
+    sandboxKind = 'srt-seatbelt'
+    const root = realpathSync(scratch)
+    const settings = buildSrtSettings({
+      worktreeDir: realpathSync(worktree), scratchDir: root,
+      roOracleRelPaths: Object.keys(snapshot.files), allowNet: opts.allowNet,
+    })
+    const temp = mkdtempSync(join(root, 'tmp-'))
+    const config = join(temp, 'settings.json')
+    try {
+      writeFileSync(config, JSON.stringify(settings), { mode: 0o600, flag: 'wx' })
+      res = spawnSync(process.execPath, [srt, '--settings', config, '--', ...cmd], {
+        cwd: worktree, encoding: 'utf8', timeout: opts.timeoutMs ?? 120_000,
+        env: { ...process.env, HOME: join(root, 'home'), TMPDIR: temp,
+          SISO_SCRATCH_DIR: root, FAMILIAR_SANDBOX: sandboxKind },
+      })
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
   } else {
     if (!opts.allowHostFallback) {
       return {
         ok: false, exitCode: 126, sandboxKind: 'host-hash-tripwire', stdout: '',
-        stderr: 'bwrap unavailable and allowHostFallback is false',
+        stderr: process.platform === 'darwin' ? 'srt unavailable and allowHostFallback is false' : 'bwrap unavailable and allowHostFallback is false',
         membrane: { ok: false, violations: [{ code: 'SELF_GUARD_TAMPER', path: '.', detail: 'kernel sandbox unavailable' }] },
       }
     }

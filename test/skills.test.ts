@@ -177,10 +177,11 @@ test('every source and test file is at most 250 lines', () => {
   walk(ROOT)
   assert.deepEqual(over, [])
 })
-test('package.json has no dependencies and is version 1.3.0', () => {
+test('package.json pins only sandbox-runtime and is version 1.3.0', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
   assert.equal(pkg.version, '1.3.0')
-  for (const k of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) assert.equal(pkg[k], undefined, k)
+  assert.deepEqual(pkg.dependencies, { '@anthropic-ai/sandbox-runtime': '0.0.83' })
+  for (const k of ['devDependencies', 'optionalDependencies', 'peerDependencies']) assert.equal(pkg[k], undefined, k)
 })
 
 // Check the opt-in markers in the distributed guides.
