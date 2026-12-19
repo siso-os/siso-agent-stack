@@ -85,10 +85,27 @@ export function spellQuery(a: Record<string, unknown>, env: Env = process.env, r
   if (domain === 'spells') return querySpells(spellRoots(env), query, kind, limit)
   if (domain === 'world' || domain === 'pantheon') {
     const py = script(env.SISO_WORLD_SPELLBOOK_DIR, [join(homedir(), 'SISO_Workspace', '_data', 'world-spellbook'), proj('siso-people-graph-data', 'spellbooks')], 'query_spellbook.py', 'world spellbook')
-    const argv = domain === 'world'
-      ? [py, 'search', query, ...(kind ? ['--kind', kind] : []), '--limit', String(limit), '--json']
-      : query === 'gaps' || kind === 'gaps' ? [py, 'pantheon-gaps', '--json'] : [py, 'pantheon-lookup', query, '--json']
-    return parse(run('python3', argv))
+    if (domain === 'world') {
+      return parse(run('python3', [py, 'search', query, ...(kind ? ['--kind', kind] : []), '--limit', String(limit), '--json']))
+    }
+    if (query === 'gaps' || kind === 'gaps') {
+      return parse(run('python3', [py, 'pantheon-gaps', '--json']))
+    }
+    let looked: unknown = null
+    let failed = false
+    try {
+      looked = parse(run('python3', [py, 'pantheon-lookup', query, '--json']))
+    } catch (err) {
+      if (!(err instanceof ToolError)) throw err
+      failed = true
+    }
+    const empty = failed || (Array.isArray(looked)
+      ? looked.length === 0
+      : isObj(looked) && ((typeof looked.count === 'number' && looked.count === 0) || (Array.isArray(looked.results) && looked.results.length === 0)))
+    if (empty) {
+      return parse(run('python3', [py, 'search', query, '--kind', 'pantheon', '--limit', String(limit), '--json']))
+    }
+    return looked
   }
   if (domain === 'gq') {
     const py = gqScript(env)
