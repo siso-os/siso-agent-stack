@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
+import { ToolError } from '../src/spells-mcp-query.ts'
 import { handleMessage, type Deps } from '../src/spells-mcp.ts'
 import { mkTmp } from './helpers.ts'
 
@@ -76,6 +77,30 @@ test('spell_query routes world, pantheon, gq, corpus and lounge to the real subc
     ['python3', '<d>/lounge.py', 'search', 'Ostrom', '--kind', 'pantheon-seed', '--limit', '4', '--json'],
     ['python3', '<d>/lounge.py', 'digest', '--limit', '5', '--json'],
   ])
+})
+
+test('spell_query pantheon falls back to FTS5 search --kind pantheon when pantheon-lookup returns 0 hits or exits 1', () => {
+  const dir = mkTmp('siso-pantheon-fb-')
+  writeFileSync(join(dir, 'query_spellbook.py'), '')
+  const seen: string[][] = []
+  const runEmpty = (cmd: string, argv: string[]) => {
+    seen.push([cmd, ...argv.map((a) => a.replace(dir, '<d>'))])
+    if (argv[1] === 'pantheon-lookup') return '{"query":"streaming latency","count":0,"results":[]}'
+    return '{"query":"streaming latency","kind":"pantheon","results":[{"key":"PGQ-065","name":"John Carmack"}]}'
+  }
+  const e = env({ SISO_WORLD_SPELLBOOK_DIR: dir })
+  const out = call('spell_query', { domain: 'pantheon', query: 'streaming latency', limit: 3 }, { env: e, run: runEmpty }).json()
+  assert.equal(out.results[0].key, 'PGQ-065')
+  assert.deepEqual(seen, [
+    ['python3', '<d>/query_spellbook.py', 'pantheon-lookup', 'streaming latency', '--json'],
+    ['python3', '<d>/query_spellbook.py', 'search', 'streaming latency', '--kind', 'pantheon', '--limit', '3', '--json'],
+  ])
+  const runThrow = (_cmd: string, argv: string[]) => {
+    if (argv[1] === 'pantheon-lookup') throw new ToolError('python3 failed: not found')
+    return '{"query":"streaming latency","kind":"pantheon","results":[{"key":"PGQ-059","name":"Percy Liang"}]}'
+  }
+  const out2 = call('spell_query', { domain: 'pantheon', query: 'streaming latency', limit: 3 }, { env: e, run: runThrow }).json()
+  assert.equal(out2.results[0].key, 'PGQ-059')
 })
 
 test('spell_exec cast returns the verified SPELL.md and manifest, scans text for the bullshit detector, refuses unknowns', () => {
