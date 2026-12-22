@@ -9,6 +9,22 @@ The project installer leaves your global agent configuration alone. It does not 
 create accounts or launch agents. The presentation tool and client handover tool run from
 this source checkout and stay out of the installed copy. Use Node 22.18 or newer.
 
+<!-- siso-systems:start agent-stack. Written by systems.py from systems.json in SISO's platform repo. Edit it there, not here. -->
+## Where this fits
+
+SISO builds business software, with agents doing the work. **Agent stack answers one question for all of it: how does a project get our agent instructions and tools?**
+[The map of our systems](https://github.com/siso-os/siso-ecosystem/blob/main/GOALS/SYSTEMS.md) shows the others.
+
+**Ask it:** `node bin/siso-install.ts --check`.
+
+| Next to it | What Agent stack gives or gets | Today |
+|---|---|---|
+| [Bedrock](https://github.com/siso-os/siso-ecosystem) | Gets: answers an agent can look up while it works | joined |
+| [Agent Kit](https://github.com/siso-os/siso-ecosystem/blob/main/GOALS/AGENT-KIT.md) | Gives: a way into other projects | joined |
+
+Learned something here that belongs in another system? Put it there too: [where a lesson goes](https://github.com/siso-os/siso-ecosystem/blob/main/GOALS/AGENT-KIT.md#where-a-lesson-goes).
+<!-- siso-systems:end -->
+
 ## Check or install the guides
 
 ```sh
