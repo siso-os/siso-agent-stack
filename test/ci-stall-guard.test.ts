@@ -200,3 +200,29 @@ test('siso-ci-stall-guard CLI passes --schema and --self-test', () => {
   assert.equal(st.status, 0, st.stderr)
   assert.equal(JSON.parse(st.stdout).ok, true)
 })
+
+test('hook command: every kind of CI wait gets past the early exit, and other commands leave without a word', () => {
+  const home = mkdtempSync(join(tmpdir(), 'siso-ci-stall-hook-'))
+  try {
+    const cache = join(home, '.cache/siso-ci-stall-guard')
+    mkdirSync(cache, { recursive: true })
+    writeFileSync(join(cache, 'acme__app.json'), JSON.stringify({ runners: [{ name: 'r1', status: 'offline', busy: false, labels: [] }] }))
+    const hook = (tool_name: string, tool_input: Record<string, unknown>) => {
+      const r = spawnSync(process.execPath, [join(ROOT, 'bin/siso-ci-stall-guard.ts'), '--hook'], {
+        encoding: 'utf8', input: JSON.stringify({ tool_name, tool_input, cwd: home }), env: { ...process.env, HOME: home, NODE_TEST_CONTEXT: undefined },
+      })
+      assert.equal(r.status, 0, r.stderr)
+      return r.stdout
+    }
+    const waits: Array<[string, Record<string, unknown>]> = [
+      ['Bash', { command: 'gh pr checks 1 --repo acme/app --watch' }],
+      ['Bash', { command: 'cd x\ngh run watch 5 -R acme/app' }], // a line break is \n in the JSON, right before gh
+      ['Bash', { command: 'sleep 60; gh\tpr checks 1 -R acme/app' }],
+      ['mcp__t3-code__watch_pull_request', { url: 'https://github.com/acme/app/pull/1' }],
+    ]
+    for (const [tool, input] of waits) assert.match(hook(tool, input), /CI-STALL GUARD/, JSON.stringify(input))
+    for (const command of ['x=$(date); echo "$x"', 'gh pr view 1 -R acme/app']) assert.equal(hook('Bash', { command }), '')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
