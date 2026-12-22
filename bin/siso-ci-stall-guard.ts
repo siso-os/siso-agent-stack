@@ -4,9 +4,21 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { detectGitHubRepo, evaluateCiStall, runPreToolHook } from '../src/ci-stall-guard.ts'
-import { syncStallHooks } from '../src/ci-stall-hooks.ts'
-import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-core.ts'
+
+// As a hook this starts on about half of all shell commands, and loading the modules below takes most of its time.
+// A call that cannot be a CI wait leaves first; every wait isPassiveCiWait knows has one of these words. The input is
+// JSON, where a line break is the two characters \n: no word boundary before gh.
+const asHook = import.meta.main && process.argv.includes('--hook')
+const hookInput = asHook ? readStdin() : ''
+if (asHook && !/gh(?:\s|\\)|watch_pull_request/.test(hookInput)) process.exit(0)
+
+const { detectGitHubRepo, evaluateCiStall, runPreToolHook } = await import('../src/ci-stall-guard.ts')
+const { syncStallHooks } = await import('../src/ci-stall-hooks.ts')
+const { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } = await import('../src/forge/forge-core.ts')
+
+function readStdin(): string {
+  try { return readFileSync(0, 'utf8') } catch { return '' }
+}
 
 export const META = {
   schema: CAST_ABI_SCHEMA,
@@ -72,9 +84,7 @@ export function main(argv: readonly string[]): number {
   if (argv.includes('--self-test')) return runBuiltinSelfTest()
 
   if (argv.includes('--hook')) {
-    let raw = ''
-    try { raw = readFileSync(0, 'utf8') } catch { return EXIT_OK }
-    const out = runPreToolHook(raw)
+    const out = runPreToolHook(hookInput)
     if (out) process.stdout.write(`${out}\n`)
     return EXIT_OK
   }
