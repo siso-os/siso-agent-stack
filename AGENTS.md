@@ -2,7 +2,7 @@
 
 Cold-start entrypoint for this repository.
 
-1. Read [AGENTS.stack.md](AGENTS.stack.md) for the portable skills, responsibility split (Bedrock = what we know about building software, as checks, code and answers; agent-stack = judgment/tradeoffs), and handoff rules.
+1. Read [AGENTS.stack.md](AGENTS.stack.md) for the portable skills, responsibility split (Bedrock = the search for perfect software: God Questions, answers, checks and code; agent-stack = judgment/tradeoffs), and handoff rules.
 2. Read [REPO-MAP.md](REPO-MAP.md) for the CLI entrypoints (`siso-install`, `siso-showcase`, `siso-cockpit`) and skill/packet inventory.
 3. Verify changes before committing:
    - `npm run check` (`node bin/siso-install.ts --check`)

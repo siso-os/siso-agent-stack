@@ -23,7 +23,7 @@ Source commands and [vault/README.md](vault/README.md) use the SISO checkout.
 
 ## Responsibility
 
-- bedrock = what we know about building software, as checks, code and answers
+- bedrock = the search for perfect software: God Questions, answers, checks and code
 - agent-stack = judgment about needs, tradeoffs and presentation
 
 Keep prose here only until it can be a check. Preserve user edits and project limits.

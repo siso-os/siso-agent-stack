@@ -118,10 +118,12 @@ export function spellQuery(a: Record<string, unknown>, env: Env = process.env, r
       : [py, 'search', query, ...(kind ? ['--kind', kind] : []), '--limit', String(limit), '--json']
     return parse(run('python3', argv))
   }
-  const cq = join(env.SISO_CORPUS_DIR ? resolve(env.SISO_CORPUS_DIR) : proj('siso-corpus'), 'bin', 'corpus-query.ts')
-  if (!existsSync(cq)) throw new ToolError(`corpus-query.ts not found at ${cq}; set SISO_CORPUS_DIR`)
-  const out = parse(run('node', [cq, 'query', query]))
-  return Array.isArray(out) ? out.slice(0, limit) : out
+  // Bedrock's own search over its live knowledge: `known: false` means nothing there answers the question yet.
+  const bedrock = env.SISO_BEDROCK_DIR ? resolve(env.SISO_BEDROCK_DIR) : proj('siso-ecosystem')
+  const ask = join(bedrock, 'bin', 'siso-kb.ts')
+  if (!existsSync(ask)) throw new ToolError(`Bedrock search not found at ${ask}; set SISO_BEDROCK_DIR`)
+  const also = a.also === undefined ? [] : ['--also', safeText(a.also, 'also')]
+  return parse(run('node', [ask, 'ask', '--json', '--repo', bedrock, '--limit', String(Math.min(limit, 20)), ...also, query]))
 }
 
 export const gqGet = (id: string, env: Env = process.env, run: Run = defaultRun): unknown => {

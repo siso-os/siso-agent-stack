@@ -15,10 +15,10 @@ export const ACTIONS = ['cast', 'echo', 'steward_check', 'gq_get'] as const
 export const TOOLS = [
   {
     name: 'spell_query',
-    description: 'Search sealed spells, world spellbook, Pantheon, God Questions, corpus or Ideas Lounge. Read-only.',
+    description: 'Search sealed spells, world spellbook, Pantheon, God Questions, Ideas Lounge, or corpus: ask Bedrock any software question, with also = the words an expert would use. Read-only.',
     inputSchema: {
       type: 'object', required: ['domain', 'query'], additionalProperties: false,
-      properties: { domain: { enum: [...DOMAINS] }, query: { type: 'string', maxLength: 300 }, kind: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50 } },
+      properties: { domain: { enum: [...DOMAINS] }, query: { type: 'string', maxLength: 300 }, also: { type: 'string', maxLength: 300 }, kind: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50 } },
     },
   },
   {

@@ -19,7 +19,7 @@ test('boot file lists the top 11 core skills, in order, once each', () => {
 })
 
 test('boot file states the bedrock vs agent-stack seam rule', () => {
-  assert.match(boot, /bedrock = what we know about building software/)
+  assert.match(boot, /bedrock = the search for perfect software/)
   assert.match(boot, /agent-stack = judgment/)
   assert.match(boot, /prose here only until it can be a check/)
 })

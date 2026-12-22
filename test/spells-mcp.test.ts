@@ -47,7 +47,7 @@ test('spell_query validates input and degrades gracefully when a backend is abse
   assert.equal(call('spell_query', { domain: 'spells', query: '--help' }).isError, true)
   assert.equal(call('spell_query', { domain: 'spells', query: '' }).isError, true)
   const missing = mkTmp('siso-absent-')
-  for (const [domain, key] of [['world', 'SISO_WORLD_SPELLBOOK_DIR'], ['pantheon', 'SISO_WORLD_SPELLBOOK_DIR'], ['gq', 'SISO_GQ_ATLAS_DIR'], ['corpus', 'SISO_CORPUS_DIR'], ['lounge', 'SISO_IDEAS_LOUNGE_DIR']]) {
+  for (const [domain, key] of [['world', 'SISO_WORLD_SPELLBOOK_DIR'], ['pantheon', 'SISO_WORLD_SPELLBOOK_DIR'], ['gq', 'SISO_GQ_ATLAS_DIR'], ['corpus', 'SISO_BEDROCK_DIR'], ['lounge', 'SISO_IDEAS_LOUNGE_DIR']]) {
     const r = call('spell_query', { domain, query: 'law' }, { env: env({ [key]: missing }) })
     assert.equal(r.isError, true, domain)
     assert.match(r.text, /not found/, domain)
@@ -57,15 +57,16 @@ test('spell_query validates input and degrades gracefully when a backend is abse
 test('spell_query routes world, pantheon, gq, corpus and lounge to the real subcommands without a shell', () => {
   const dir = mkTmp('siso-backends-')
   for (const f of ['query_spellbook.py', 'siso_gq_atlas.py', 'lounge.py']) writeFileSync(join(dir, f), '')
-  mkdirSync(join(dir, 'bin')); writeFileSync(join(dir, 'bin', 'corpus-query.ts'), '')
+  mkdirSync(join(dir, 'bin')); writeFileSync(join(dir, 'bin', 'siso-kb.ts'), '')
   const seen: string[][] = []
   const run = (cmd: string, argv: string[]) => { seen.push([cmd, ...argv.map((a) => a.replace(dir, '<d>'))]); return '{"ok":true}' }
-  const e = env({ SISO_WORLD_SPELLBOOK_DIR: dir, SISO_GQ_ATLAS_DIR: dir, SISO_CORPUS_DIR: dir, SISO_IDEAS_LOUNGE_DIR: dir })
+  const e = env({ SISO_WORLD_SPELLBOOK_DIR: dir, SISO_GQ_ATLAS_DIR: dir, SISO_BEDROCK_DIR: dir, SISO_IDEAS_LOUNGE_DIR: dir })
   call('spell_query', { domain: 'world', query: 'moats', kind: 'spell', limit: 5 }, { env: e, run })
   call('spell_query', { domain: 'pantheon', query: 'consensus' }, { env: e, run })
   call('spell_query', { domain: 'pantheon', query: 'gaps' }, { env: e, run })
   call('spell_query', { domain: 'gq', query: 'oracle' }, { env: e, run })
   call('spell_query', { domain: 'corpus', query: 'physics' }, { env: e, run })
+  call('spell_query', { domain: 'corpus', query: 'what type for prices', also: 'integer minor units', limit: 50 }, { env: e, run })
   call('spell_query', { domain: 'lounge', query: 'Ostrom', kind: 'pantheon-seed', limit: 4 }, { env: e, run })
   call('spell_query', { domain: 'lounge', query: 'digest', limit: 5 }, { env: e, run })
   assert.deepEqual(seen, [
@@ -73,7 +74,8 @@ test('spell_query routes world, pantheon, gq, corpus and lounge to the real subc
     ['python3', '<d>/query_spellbook.py', 'pantheon-lookup', 'consensus', '--json'],
     ['python3', '<d>/query_spellbook.py', 'pantheon-gaps', '--json'],
     ['python3', '<d>/siso_gq_atlas.py', 'search', 'oracle', '--limit', '10', '--json'],
-    ['node', '<d>/bin/corpus-query.ts', 'query', 'physics'],
+    ['node', '<d>/bin/siso-kb.ts', 'ask', '--json', '--repo', '<d>', '--limit', '10', 'physics'],
+    ['node', '<d>/bin/siso-kb.ts', 'ask', '--json', '--repo', '<d>', '--limit', '20', '--also', 'integer minor units', 'what type for prices'],
     ['python3', '<d>/lounge.py', 'search', 'Ostrom', '--kind', 'pantheon-seed', '--limit', '4', '--json'],
     ['python3', '<d>/lounge.py', 'digest', '--limit', '5', '--json'],
   ])
