@@ -1,0 +1,11 @@
+# Secrets, tests nothing runs, unsafe workflow lines, conflict markers and oversized files, in what a pull request adds.
+# The check lives in siso-os/siso-ecosystem (packages/ci/README.md there); nothing is copied here.
+name: basics
+on:
+  pull_request:
+  merge_group:
+permissions:
+  contents: read
+jobs:
+  basics:
+    uses: siso-os/siso-ecosystem/.github/workflows/basics.yml@210dfdcfb056f0957d82ba2d66d0a5a762b84659 # v3.2.2
