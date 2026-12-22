@@ -2,7 +2,7 @@
 // siso-spells-mcp: two-tool MCP server (stdio, newline-delimited JSON-RPC 2.0) over sealed spells and the steward wire.
 //   node bin/siso-spells-mcp.ts            serve on stdin/stdout (protocol only on stdout; diagnostics on stderr)
 //   node bin/siso-spells-mcp.ts --tools    print the two tool definitions and exit
-// Env: SISO_SPELL_ROOTS, SISO_WORLD_SPELLBOOK_DIR, SISO_GQ_ATLAS_DIR, SISO_CORPUS_DIR, SISO_SPELLS_STATE_DIR.
+// Env: SISO_SPELL_ROOTS, SISO_WORLD_SPELLBOOK_DIR, SISO_GQ_ATLAS_DIR, SISO_BEDROCK_DIR, SISO_SPELLS_STATE_DIR.
 import { createInterface } from 'node:readline'
 import { RPC, TOOLS, handleMessage } from '../src/spells-mcp.ts'
 
