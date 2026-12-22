@@ -23,3 +23,4 @@ jobs:
       - run: npm run spells:verify
       - run: node --test test/bullshit-detector.test.ts test/siso-forge.test.ts
       - run: node --test --test-concurrency=4 $(ls test/*.test.ts | grep -vE 'bullshit-detector|siso-forge')
+      - run: python3 -B -m unittest discover -s test -p 'test_*.py' -v
