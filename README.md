@@ -205,3 +205,9 @@ MIT licensed. See [LICENSE](LICENSE) for the original copyright notice.
 | `spell_exec` | `{ action: cast\|echo\|steward_check\|gq_get, id, args? }` | `cast` returns the verified `SPELL.md` and manifest, `echo` appends a scalar-proof steward echo (prose is rejected), `steward_check` evaluates the wake gate, `gq_get` fetches one `GQ-`, `MGQ-` or `PGQ-` record |
 
 No arbitrary shell: backends are fixed argv calls. Env: `SISO_SPELL_ROOTS` (default this repo, siso-ui-bank, siso-ecosystem), `SISO_WORLD_SPELLBOOK_DIR`, `SISO_GQ_ATLAS_DIR`, `SISO_BEDROCK_DIR`, `SISO_SPELLS_STATE_DIR` (default `./.siso`). A missing backend returns a tool error, not a crash.
+
+<!-- siso-os:ask -->
+---
+
+Want this set up for your business? [Talk to us](https://www.sisolabs.space/book-demo/?for=software&from=siso-agent-stack)
+<!-- /siso-os:ask -->
