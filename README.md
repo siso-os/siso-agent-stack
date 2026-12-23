@@ -1,6 +1,18 @@
-# SISO agent stack
+# SISO Agent Kit: the agent stack
 
-Use this repository to give a project the same agent instructions and reusable guides.
+**Make the agent good.** These are the instructions, skills and tools SISO gives its own coding agents, ready to put in your project.
+
+[![The words "The agent stack we run every day". A command is typed, and four parts drop into their sockets on a machined board.](.github/assets/agent-kit.webp)](https://agents.sisolabs.space)
+
+```sh
+npx skills add siso-os/siso-agent-stack      # the skills, for whichever coding agent you use
+```
+
+- **See every tool we tried,** our pick for each job and why we passed on the rest: [agents.sisolabs.space](https://agents.sisolabs.space).
+- **See how it fits** with everything else we make: [the big picture](https://www.sisolabs.space/ecosystem/).
+
+## Put the whole stack in a project
+
 An install copies one boot file, twenty-one skills and ten reference guides into a directory
 you choose. The project's own instructions can then point agents to `AGENTS.stack.md`.
 You can read the guides in this repository or run `npm run check` without installing anything.
