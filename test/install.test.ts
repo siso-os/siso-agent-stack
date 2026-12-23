@@ -18,6 +18,9 @@ const receipt = (dir: string) => JSON.parse(readFileSync(join(dir, RECEIPT), 'ut
 const append = (file: string, s: string) => writeFileSync(file, readFileSync(file, 'utf8') + s)
 const SKILL = (root: string, n = 'correct') => join(root, 'skills', n, 'SKILL.md')
 
+// Counted once, so a new skill changes the one pinned number in the copy-install test.
+const FILES = sourceFiles(ROOT).length
+
 // ---- usage ----
 test('no arguments, an unknown flag, or --check with --target all exit 1', () => {
   assert.equal(run().status, 1)
@@ -35,12 +38,12 @@ test('--check refuses --dry-run and --force', () => {
 })
 
 // ---- copy install ----
-test('copy install writes the boot file, all eleven skills, and all ten packets, byte for byte', () => {
+test('copy install writes the boot file, all twenty-one skills, and all ten packets, byte for byte', () => {
   const t = mkTmp()
   const r = run('--target', t)
   assert.equal(r.status, 0, r.stderr)
   const files = sourceFiles(ROOT)
-  assert.equal(files.length, 22)
+  assert.equal(files.length, 32)
   for (const f of files) {
     const dest = join(t, ...f.rel.split('/'))
     assert.ok(lstatSync(dest).isFile() && !lstatSync(dest).isSymbolicLink(), f.rel)
@@ -55,7 +58,7 @@ test('the receipt lists every file with its SHA-256 and holds no absolute path o
   assert.deepEqual(Object.keys(rec), ['schema', 'tool', 'version', 'mode', 'files'])
   assert.equal(rec.version, '1.3.0')
   assert.equal(rec.mode, 'copy')
-  assert.equal(rec.files.length, 22)
+  assert.equal(rec.files.length, FILES)
   for (const f of rec.files) assert.equal(f.sha256, sha256(readFileSync(join(t, ...f.path.split('/')))))
   assert.doesNotMatch(raw, /\/Users\/|\/home\/|tmp|var\/folders|20\d\d-\d\d-\d\d/)
 })
@@ -65,7 +68,7 @@ test('install is idempotent: a second run changes nothing, receipt bytes include
   const before = readFileSync(join(t, RECEIPT), 'utf8')
   const r = run('--target', t)
   assert.equal(r.status, 0)
-  assert.equal(r.stdout.match(/^unchanged /gm)?.length, 22)
+  assert.equal(r.stdout.match(/^unchanged /gm)?.length, FILES)
   assert.doesNotMatch(r.stdout, /^(create|update|overwrite)/m)
   assert.equal(readFileSync(join(t, RECEIPT), 'utf8'), before)
 })
@@ -73,8 +76,8 @@ test('--dry-run plans every file and writes nothing, not even the target', () =>
   const t = join(mkTmp(), 'not-yet')
   const r = run('--target', t, '--dry-run')
   assert.equal(r.status, 0)
-  assert.equal(r.stdout.match(/^create /gm)?.length, 22)
-  assert.match(r.stdout, /dry run: 22 file\(s\) planned, nothing written/)
+  assert.equal(r.stdout.match(/^create /gm)?.length, FILES)
+  assert.match(r.stdout, new RegExp(`dry run: ${FILES} file\\(s\\) planned, nothing written`))
   assert.ok(!existsSync(t))
 })
 test('--dry-run on an installed target changes no bytes', () => {
@@ -119,7 +122,7 @@ test('a managed, untouched file is updated when the source changes', () => {
   const r = run('--root', root, '--target', t)
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /update\s+skills\/correct\/SKILL\.md \(source changed\)/)
-  assert.equal(r.stdout.match(/^unchanged /gm)?.length, 21)
+  assert.equal(r.stdout.match(/^unchanged /gm)?.length, FILES - 1)
   assert.equal(receipt(t).files.find((f: { path: string }) => f.path === 'skills/correct/SKILL.md').sha256, sha256(readFileSync(SKILL(root))))
 })
 test('a directory in the way is blocked even with --force, and never removed', () => {
@@ -152,7 +155,7 @@ test('symlink mode links each file to its source and writes a receipt with the s
     assert.equal(readlinkSync(dest), f.src)
   }
   assert.equal(receipt(t).mode, 'symlink')
-  assert.equal(run('--target', t, '--mode', 'symlink').stdout.match(/^unchanged /gm)?.length, 22)
+  assert.equal(run('--target', t, '--mode', 'symlink').stdout.match(/^unchanged /gm)?.length, FILES)
 })
 test('switching symlink to copy replaces the links and never writes through them into the source', () => {
   const root = copyStack(), t = mkTmp()
@@ -169,7 +172,7 @@ test('switching copy to symlink replaces untouched managed copies', () => {
   run('--target', t)
   const r = run('--target', t, '--mode', 'symlink')
   assert.equal(r.status, 0, r.stderr)
-  assert.equal(r.stdout.match(/^update /gm)?.length, 22)
+  assert.equal(r.stdout.match(/^update /gm)?.length, FILES)
   assert.ok(lstatSync(join(t, 'AGENTS.stack.md')).isSymbolicLink())
 })
 test('a foreign symlink at a destination is a conflict', () => {

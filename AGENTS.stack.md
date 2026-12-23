@@ -5,19 +5,29 @@ Open only the guide that changes your next decision.
 
 ## Core skills
 
-1. `first-principles` — Decide whether a proposed change earns its complexity.
-2. `100x-roi` — Compare the costs and benefits of competing projects.
-3. `poteto-engineering` — Choose where to enforce a recurring rule.
-4. `correct` — Reproduce one mistake and prevent its return.
-5. `showing-cool-demos` — Prepare a partner brief from measured results.
-6. `ui-design-bar` — Inspect a layout, its states and its accessibility.
-7. `code-search` — Locate a definition, caller or earlier decision.
-8. `siso-client-birth` — Verify a new client project in isolation.
-9. `bedrock-hub` — Find an on-demand guide for infrastructure or team decisions.
-10. `siso-deep-shard-audit` — Run a multi-model audit into shards, then distill.
-11. `siso-audit-worker` — Return audit evidence as a graded, sanitized shard.
+1. `first-principles`: Decide whether a change earns its complexity.
+2. `100x-roi`: Compare what competing projects pay back.
+3. `poteto-engineering`: Choose where to enforce a rule.
+4. `correct`: Stop one mistake from returning.
+5. `showing-cool-demos`: Brief a partner from measured results.
+6. `ui-design-bar`: Review a layout and its states.
+7. `code-search`: Find a definition, caller or decision.
+8. `siso-client-birth`: Verify a new client project.
+9. `bedrock-hub`: Find an on-demand guide.
+10. `siso-deep-shard-audit`: Audit with several models.
+11. `siso-audit-worker`: Return one graded audit shard.
+12. `attack-premise`: Test what failed fixes assume.
+13. `blinded-eval`: Compare two versions blind.
+14. `full-send`: Go deep on a large decision.
+15. `unslop`: Remove what a change did not need.
+16. `siso-speed-audit`: Find why a check is slow.
+17. `handover`: Pass on or resume work.
+18. `explain`: Make a result easy to grasp.
+19. `output`: Report what is done, with proof.
+20. `siso-ui-hub`: Find an open UI part.
+21. `siso-software-hub`: Find open source that does the job.
 
-Start with the hub. Open other guides on request or when the task calls for them.
+Start with the hub.
 Read `skills/<name>/SKILL.md` and `packets/<name>/SKILL.md` from the install root.
 Source commands and [vault/README.md](vault/README.md) use the SISO checkout.
 
@@ -32,7 +42,4 @@ Ask before new spending or sending as a person. Leave physical steps to the user
 
 ## Handoff
 
-Use the owner-continuation guide when available. Otherwise verify the receiving
-outcome, current owner and work in flight. Complete the next authorized step.
-Respect holds, isolate human dependencies and confirm a real return event.
-Keep workers in scope and leave the revision, evidence and next action.
+Use `handover`. Verify the receiving outcome and the work in flight, and respect holds.

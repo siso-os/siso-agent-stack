@@ -22,7 +22,7 @@
     {
       "badge": "Boot file",
       "title": "Every agent boots from under 2 KB",
-      "stat": { "label": "Boot guide size", "unit": "bytes", "before": 7403, "after": 1972, "better": "lower", "note": "Before is Acme AGENTS.md at d9d9e929d5; after is AGENTS.stack.md, held under 2048 B by a test" },
+      "stat": { "label": "Boot guide size", "unit": "bytes", "before": 7403, "after": 1962, "better": "lower", "note": "Before is Acme AGENTS.md at d9d9e929d5; after is AGENTS.stack.md, held under 2048 B by a test" },
       "partner": "A shorter rulebook is one a new agent actually finishes reading before it touches Acme, so fewer rules get skipped on a busy night.",
       "agents": "The boot file is a test, not a promise: node --test fails the day it passes 2048 bytes, so it can only shrink.",
       "source": "wc -c on both files, 10 Dec 2026; test/boot-budget.test.ts"
