@@ -11,6 +11,23 @@ npx skills add siso-os/siso-agent-stack      # the skills, for whichever coding 
 - **See every tool we tried,** our pick for each job and why we passed on the rest: [agents.sisolabs.space](https://agents.sisolabs.space).
 - **See how it fits** with everything else we make: [the big picture](https://www.sisolabs.space/ecosystem/).
 
+<!-- siso-bigger:start siso-agent-stack. Written by bigger.py from bigger.json in SISO's platform repo. Edit it there, not here. -->
+## The bigger picture
+
+<a href="https://www.sisolabs.space/ecosystem/zoom/#siso-agent-stack"><picture><source media="(max-width: 600px)" srcset="https://www.sisolabs.space/ecosystem/zoom/siso-agent-stack-phone.svg"><img src="https://www.sisolabs.space/ecosystem/zoom/siso-agent-stack.svg" width="820" alt="A slow zoom out from Agent stack, to the part of SISO it belongs to, to all seven parts, to every kind of business."></picture></a>
+
+Agents are going to run a lot of the world's businesses. They'll need software that's right, tools they can trust, and somewhere to look things up. We build those parts, in the open where we can, and each one makes the others better. The aim: any business says how it works, and gets a system of its own.
+
+| | Agent stack |
+|---|---|
+| **Where it fits** | One of seven tools in Agent Kit, which makes the agents good. |
+| **Today** | The instructions, skills and tools our own agents use, put into your project with one command. |
+| **At 100 times the size** | Every agent, on every project, starts with what all the others have learned. |
+| **The impossible job** | Agents that get better at the job by themselves, and share it with every other agent the same day. |
+
+The last two rows are where we're heading, not what it does yet. [See how all the parts fit together](https://www.sisolabs.space/ecosystem/).
+<!-- siso-bigger:end -->
+
 ## Put the whole stack in a project
 
 An install copies one boot file, twenty-one skills and ten reference guides into a directory
