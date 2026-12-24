@@ -8,4 +8,4 @@ permissions:
   contents: read
 jobs:
   basics:
-    uses: siso-os/siso-ecosystem/.github/workflows/basics.yml@84c6c571d41c16322519d50f1f591ece8c922f15 # v3.27.0
+    uses: siso-os/siso-ecosystem/.github/workflows/basics.yml@469e354c342c474a88a474019f1199a1d4d3d573 # v3.28.0
