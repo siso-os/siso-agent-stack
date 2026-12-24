@@ -8,6 +8,7 @@
 npx skills add siso-os/siso-agent-stack      # the skills, for whichever coding agent you use
 ```
 
+- **Watch it in 24 seconds:** [we judged 156 tools for AI agents, and use 10](https://youtu.be/IfEiYZSIxVI).
 - **See every tool we tried,** our pick for each job and why we passed on the rest: [agents.sisolabs.space](https://agents.sisolabs.space).
 - **See how it fits** with everything else we make: [the big picture](https://www.sisolabs.space/ecosystem/).
 
