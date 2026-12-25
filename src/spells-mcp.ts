@@ -4,18 +4,20 @@
 // State (observation log and wake log) lives in $SISO_SPELLS_STATE_DIR, default ./.siso.
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { ROOT } from './brand.ts'
 import { scanText } from './bullshit-detector.ts'
+import { composePrompt, loadPromptsCatalog, type Effort } from './prompt-os.ts'
 import { KEBAB_RE, isObj, verifySpell } from './spell-core.ts'
 import { executeEntrypoint, type SpellEntrypoint } from './spell-entrypoint.ts'
 import { ObservationError, WAKES_LOG_REL, emitEvidenceEcho, evaluateStewardWake } from './spell-observe.ts'
 import { DOMAINS, ToolError, defaultRun, gqGet, spellQuery, spellRoots, type Env, type Run } from './spells-mcp-query.ts'
 
-export const SERVER_INFO = { name: 'siso-spells-mcp', version: '1.0.0' }
-export const ACTIONS = ['cast', 'echo', 'steward_check', 'gq_get'] as const
+export const SERVER_INFO = { name: 'siso-spells-mcp', version: '1.1.0' }
+export const ACTIONS = ['cast', 'echo', 'steward_check', 'gq_get', 'compose'] as const
 export const TOOLS = [
   {
     name: 'spell_query',
-    description: 'Search sealed spells, world spellbook, Pantheon, God Questions, Ideas Lounge, or corpus: ask Bedrock any software question, with also = the words an expert would use. Read-only.',
+    description: 'Search spells, world spellbook, Pantheon, GQ, lounge, Prompts OS missions/bricks, or corpus (use also for expert terms). Read-only.',
     inputSchema: {
       type: 'object', required: ['domain', 'query'], additionalProperties: false,
       properties: { domain: { enum: [...DOMAINS] }, query: { type: 'string', maxLength: 300 }, also: { type: 'string', maxLength: 300 }, kind: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50 } },
@@ -23,7 +25,7 @@ export const TOOLS = [
   },
   {
     name: 'spell_exec',
-    description: 'cast: verified SPELL.md for id (or bullshit-detector scan of args.text). echo: scalar-proof steward echo (args: trace_sha|exitCode|correctionSha256|metricDelta, severity). steward_check: wake gate for id. gq_get: one GQ record.',
+    description: 'cast: SPELL.md/cantrip. compose: mash Prompts OS missions/bricks (id=mission|auto|mashup, args: missions,bricks,goal,domain,repo,walls). echo: scalar proof. steward_check: wake gate. gq_get: GQ record.',
     inputSchema: {
       type: 'object', required: ['action', 'id'], additionalProperties: false,
       properties: { action: { enum: [...ACTIONS] }, id: { type: 'string', maxLength: 64 }, args: { type: 'object' } },
@@ -70,6 +72,31 @@ export function spellExec(a: Record<string, unknown>, deps: Deps = {}): unknown 
   const state = resolve(deps.stateDir ?? env.SISO_SPELLS_STATE_DIR ?? '.siso')
   if (action === 'gq_get') return gqGet(id, env, deps.run ?? defaultRun)
   if (!KEBAB_RE.test(id)) throw new ToolError(`id "${id}" must be kebab-case`)
+  if (action === 'compose') {
+    const promptRoot = env.SISO_PROMPTS_ROOT ? resolve(env.SISO_PROMPTS_ROOT) : ROOT
+    const catalog = loadPromptsCatalog(promptRoot)
+    const strArr = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+    const baseMissions = strArr(args.missions)
+    const missions = id !== 'auto' && id !== 'mashup' && !baseMissions.includes(id) ? [id, ...baseMissions] : baseMissions
+    const effort = args.effort === 'low' || args.effort === 'medium' || args.effort === 'high' ? (args.effort as Effort) : undefined
+    try {
+      return composePrompt(catalog, {
+        missions,
+        bricks: strArr(args.bricks),
+        dropBricks: strArr(args.dropBricks),
+        goal: typeof args.goal === 'string' ? args.goal : undefined,
+        domain: typeof args.domain === 'string' ? args.domain : undefined,
+        repo: typeof args.repo === 'string' ? args.repo : undefined,
+        walls: strArr(args.walls),
+        effort,
+        maxChars: typeof args.maxChars === 'number' ? args.maxChars : undefined,
+        withWorld: args.withWorld === true,
+        env,
+      })
+    } catch (e) {
+      throw new ToolError(`compose failed: ${(e as Error).message}`)
+    }
+  }
   if (action === 'cast') return cast(id, args, { ...deps, env })
   const obsLog = join(state, 'spell-observations.jsonl'), wakesLog = join(state, WAKES_LOG_REL.split('/').at(-1) as string)
   if (action === 'echo') {

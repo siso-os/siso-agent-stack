@@ -5,10 +5,11 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { ROOT } from './brand.ts'
+import { ROLES, loadPromptsCatalog, searchPrompts, type BrickRole } from './prompt-os.ts'
 import { isObj, listSpellIds } from './spell-core.ts'
 import { parseFrontmatter } from './skills.ts'
 
-export const DOMAINS = ['spells', 'world', 'pantheon', 'gq', 'corpus', 'lounge'] as const
+export const DOMAINS = ['spells', 'world', 'pantheon', 'gq', 'corpus', 'lounge', 'prompts'] as const
 export type Domain = (typeof DOMAINS)[number]
 export type Env = Record<string, string | undefined>
 export type Run = (cmd: string, argv: string[]) => string
@@ -83,6 +84,18 @@ export function spellQuery(a: Record<string, unknown>, env: Env = process.env, r
   if (kind !== undefined && !/^[a-z0-9_-]+$/.test(kind)) throw new ToolError('kind must be lowercase letters, digits, dashes or underscores')
   const parse = (out: string): unknown => { try { return JSON.parse(out) } catch { return out.trim().split('\n').slice(0, limit * 4) } }
   if (domain === 'spells') return querySpells(spellRoots(env), query, kind, limit)
+  if (domain === 'prompts') {
+    const promptRoot = env.SISO_PROMPTS_ROOT ? resolve(env.SISO_PROMPTS_ROOT) : ROOT
+    const catalog = loadPromptsCatalog(promptRoot)
+    const isKind = kind === 'mission' || kind === 'brick'
+    const isRole = Boolean(kind && (ROLES as readonly string[]).includes(kind))
+    return searchPrompts(catalog, query, {
+      kind: isKind ? kind : undefined,
+      role: isRole ? (kind as BrickRole) : undefined,
+      domain: kind && !isKind && !isRole ? kind : undefined,
+      limit,
+    })
+  }
   if (domain === 'world' || domain === 'pantheon') {
     const py = script(env.SISO_WORLD_SPELLBOOK_DIR, [join(homedir(), 'SISO_Workspace', '_data', 'world-spellbook'), proj('siso-people-graph-data', 'spellbooks')], 'query_spellbook.py', 'world spellbook')
     if (domain === 'world') {
