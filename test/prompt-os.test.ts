@@ -76,6 +76,7 @@ test('composePrompt mashes multiple missions + explicit bricks, resolves conflic
     maxChars: 5000,
   })
   assert.equal(mashed.schema, COMPOSE_SCHEMA)
+  assert.equal(mashed.id, 'theo-slop-audit+theo-cost-and-app-perf')
   assert.deepEqual(mashed.sourceMissions, ['theo-slop-audit', 'theo-cost-and-app-perf'])
   // Later mission's con-auto-merge-safe-wins beats earlier mission's con-report-only-audit
   assert.ok(mashed.conflictsResolved.some((c) => c.dropped === 'con-report-only-audit' && c.kept === 'con-auto-merge-safe-wins'))
@@ -155,12 +156,16 @@ test('siso-prompt CLI passes --schema, --self-test, verify, compose, receipt, le
   const comp = runCli(['compose', '--mission', 'theo-10wh-runtime-perf', '--repo', 'demo', '--wall', 'DEV only', '--json'])
   assert.equal(comp.status, 0, comp.stderr)
   const cJson = JSON.parse(comp.stdout)
+  assert.equal(cJson.id, 'theo-10wh-runtime-perf')
   assert.equal(cJson.prLabel, '10WH (10x Win Hunt)')
   assert.match(cJson.prompt, /DEV only/)
 
   const rec = runCli(['receipt', '--mission', 'theo-10wh-runtime-perf', '--outcome', 'win', '--prs', '1', '--delta', '-45% p95', '--baseline', '--state-dir',
     stateDir])
   assert.equal(rec.status, 0, rec.stderr)
+  const badPrs = runCli(['receipt', '--mission', 'theo-10wh-runtime-perf', '--outcome', 'win', '--prs', '796', '--state-dir', stateDir])
+  assert.equal(badPrs.status, 2)
+  assert.match(badPrs.stderr, /count of PRs merged/)
 
   const lb = runCli(['leaderboard', '--state-dir', stateDir, '--json'])
   assert.equal(lb.status, 0, lb.stderr)
