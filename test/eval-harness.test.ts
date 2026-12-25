@@ -18,7 +18,7 @@ import { buildLeaderboard, loadPromptsCatalog, readReceipts } from '../src/promp
 import { mkTmp } from './helpers.ts'
 import { must } from '../src/must.ts'
 
-const CLI = join(ROOT, 'bin', 'siso-eval.ts')
+const CLI = join(import.meta.dirname, '../bin', 'siso-eval.ts')
 const runCli = (args: string[], extraEnv: Record<string, string> = {}) =>
   spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', env: { ...process.env, ...extraEnv } })
 

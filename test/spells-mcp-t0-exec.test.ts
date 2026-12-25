@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
 import { DEOPT_PACKET_SCHEMA, EXIT_DEOPT, scrubbedEnv } from '../src/forge/forge-abi.ts'
 import { resolveSafeEntrypoint, validateEntrypoint } from '../src/spell-entrypoint.ts'
+import { loadBuiltinT0Entries } from '../src/forge/registry.ts'
 import { handleMessage, type Deps } from '../src/spells-mcp.ts'
 import { cleanupTmp, mkTmp } from './helpers.ts'
 import { must } from '../src/must.ts'
@@ -96,7 +97,7 @@ test('live stdio siso-spells-mcp binary executes T0-cantrip repo-xray over JSON-
     JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call',
       params: { name: 'spell_exec', arguments: { action: 'cast', id: 'repo-xray', args: { repo: ROOT } } } }),
   ].join('\n')
-  const res = spawnSync(process.execPath, [join(ROOT, 'bin/siso-spells-mcp.ts')], {
+  const res = spawnSync(process.execPath, [join(import.meta.dirname, '../bin/siso-spells-mcp.ts')], {
     input: req, encoding: 'utf8', env: { ...scrubbedEnv(), ...env() }, timeout: 20_000,
   })
   assert.equal(res.status, 0, res.stderr)
@@ -119,4 +120,34 @@ test('spell_query accepts underscore kinds like world_script and world_spell whi
   assert.equal(seen[0]?.includes('world_script'), true)
   const bad = call('spell_query', { domain: 'world', query: 'codemode', kind: 'world;rm' }, { env: env({ SISO_WORLD_SPELLBOOK_DIR: dir }), run })
   assert.equal(bad.isError, true)
+})
+
+test('every built-in button resolves to its own file, names itself and passes its self-test; so does siso-cast', () => {
+  const buttons: Readonly<Record<string, string>> = {
+    'lounge-pulse': join(import.meta.dirname, '../src/forge/buttons/lounge-pulse.ts'),
+    'pr-preflight': join(import.meta.dirname, '../src/forge/buttons/pr-preflight.ts'),
+    'repo-xray': join(import.meta.dirname, '../src/forge/buttons/repo-xray.ts'),
+  }
+  const found = new Map(loadBuiltinT0Entries().map((e) => [e.id, e.runAbsPath]))
+  const run = (file: string, flag: string) => spawnSync(process.execPath, [file, flag], { encoding: 'utf8', env: scrubbedEnv(), timeout: 30_000 })
+  for (const [id, file] of Object.entries(buttons)) {
+    assert.equal(found.get(id), file, id)
+    const schema = run(file, '--schema')
+    assert.equal(schema.status, 0, schema.stderr)
+    assert.equal(JSON.parse(schema.stdout).id, id)
+    const self = run(file, '--self-test')
+    assert.equal(self.status, 0, `${id}: ${self.stdout} ${self.stderr}`)
+    assert.equal(JSON.parse(self.stdout).ok, true, id)
+  }
+  const cast = run(join(import.meta.dirname, '../bin/siso-cast.ts'), '--self-test')
+  assert.equal(cast.status, 0, `${cast.stdout} ${cast.stderr}`)
+})
+
+test('importing siso-cast returns control without printing usage or exiting', () => {
+  const script = 'await import(process.argv[1]); process.stdout.write("loaded")'
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script, join(import.meta.dirname, '../bin/siso-cast.ts')], {
+    encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stdout, 'loaded')
 })

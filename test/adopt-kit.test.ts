@@ -5,12 +5,11 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_INSTALL_DIR, pointerBlock } from '../src/adopt.ts'
-import { ROOT } from '../src/brand.ts'
 import { cleanupTmp, mkTmp } from './helpers.ts'
 
 after(cleanupTmp)
 
-const BIN = join(ROOT, 'bin/siso-adopt.ts')
+const BIN = join(import.meta.dirname, '../bin/siso-adopt.ts')
 const HOME = mkTmp('adopt-kit-home-')
 const KIT_OPEN = "<!-- siso-kit: from here to the end mark is the kit's, written by sync -->"
 const KIT_CLOSE = '<!-- siso-kit: end -->'

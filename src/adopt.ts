@@ -17,10 +17,9 @@ import { applyKit, inspectKit } from './adopt-kit.ts'
 import { asRecord, parseJson, stringOr } from './parse-json.ts'
 
 export {
-  ADOPT_SCHEMA, DEFAULT_INSTALL_DIR, KIT_ROLES, normalizeInstallDir, normalizeProjectName,
+  DEFAULT_INSTALL_DIR, KIT_ROLES, normalizeInstallDir, normalizeProjectName,
   POINTER_END, POINTER_START, pointerBlock,
-  type AdoptIssue, type AdoptOptions, type AdoptResult, type AgentsMdStep, type KitRole,
-  type KitStep, type RunMode, type StackStep,
+  type AdoptOptions, type AdoptResult, type KitRole,
 }
 
 const EMPTY_COUNTS: StackStep['counts'] = { create: 0, update: 0, overwrite: 0, remove: 0, unchanged: 0, conflict: 0, blocked: 0 }
@@ -49,7 +48,7 @@ export function runAdopt(opts: AdoptOptions): AdoptResult {
   const root = resolve(opts.root ?? ROOT), target = resolve(opts.target || '.')
   const installDir = normalizeInstallDir(opts.installDir ?? DEFAULT_INSTALL_DIR)
   const requestedMode: Mode = opts.mode ?? 'copy', role: KitRole = opts.role ?? 'client'
-  if (!isKitRole(role)) throw new Error(`invalid --role "${role}": expected ${KIT_ROLES.join('|')}`)
+  if (!isKitRole(role)) throw new Error(`invalid --role ${JSON.stringify(role)}: expected ${KIT_ROLES.join('|')}`)
   if (opts.dryRun && opts.check) throw new Error('--check and --dry-run cannot be combined')
   if (opts.check && opts.force) throw new Error('--check takes no --force')
   const mode: RunMode = opts.check ? 'check' : opts.dryRun ? 'dry-run' : 'apply'

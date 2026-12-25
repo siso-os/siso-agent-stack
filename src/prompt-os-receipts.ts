@@ -34,7 +34,7 @@ export interface LeaderboardRow {
   readonly latestDelta: string | null
 }
 
-export function receiptsLogPath(stateDir?: string, env: Record<string, string | undefined> = process.env): string {
+function receiptsLogPath(stateDir?: string, env: Record<string, string | undefined> = process.env): string {
   const dir = resolve(stateDir ?? env['SISO_PROMPTS_STATE_DIR'] ?? env['SISO_SPELLS_STATE_DIR'] ?? '.siso')
   return join(dir, 'prompt-receipts.jsonl')
 }
@@ -43,7 +43,7 @@ export function recordReceipt(
   input: Omit<PromptReceipt, 'schema' | 'timestamp'> & { timestamp?: string },
   opts: { stateDir?: string | undefined; env?: Record<string, string | undefined> } = {},
 ): PromptReceipt {
-  if (!['win', 'neutral', 'fail'].includes(input.outcome)) throw new Error(`invalid outcome "${String(input.outcome)}"`)
+  if (!['win', 'neutral', 'fail'].includes(input.outcome)) throw new Error(`invalid outcome "${input.outcome}"`)
   const receipt: PromptReceipt = {
     schema: RECEIPT_SCHEMA,
     timestamp: input.timestamp ?? new Date().toISOString(),
@@ -56,7 +56,7 @@ export function recordReceipt(
     metricBefore: input.metricBefore ?? null,
     metricAfter: input.metricAfter ?? null,
     delta: input.delta ?? null,
-    baselineCompared: Boolean(input.baselineCompared),
+    baselineCompared: input.baselineCompared,
   }
   const logFile = receiptsLogPath(opts.stateDir, opts.env)
   mkdirSync(dirname(logFile), { recursive: true })

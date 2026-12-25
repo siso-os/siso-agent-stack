@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { CLIENTS, ROOT, loadBrand } from '../src/brand.ts'
 import { LeakError, loadCreatorHashes, type CreatorHashes } from '../src/leak.ts'
 import { renderDeck } from '../showcase/render-deck.ts'
-import { asRecord, parseJson } from '../src/parse-json.ts'
+import { asRecord, parseJson, stringOr } from '../src/parse-json.ts'
 
 const USAGE = `usage: siso-showcase <brief.json> --brand ${CLIENTS.join('|')} [--out <dir>] [--creator-hashes <file>]`
 
@@ -35,7 +35,7 @@ export function main(argv: string[]): number {
     const brand = loadBrand(brandSlug, scan)
     const brief = asRecord(parseJson(readFileSync(briefPath, 'utf8')))
     const deck = renderDeck(brief, brand, scan)
-    const dir = resolve(out ?? join(ROOT, 'out', `${brand.slug}-${brief['slug']}`))
+    const dir = resolve(out ?? join(ROOT, 'out', `${brand.slug}-${stringOr(brief['slug'], '')}`))
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'index.html'), deck.page)
     writeFileSync(join(dir, 'fragment.html'), deck.fragment)
@@ -43,7 +43,7 @@ export function main(argv: string[]): number {
     console.log(`leak scan: clean${lists}`)
     console.log(`wrote ${join(dir, 'index.html')} (${Buffer.byteLength(deck.page)} B)`)
     console.log(`wrote ${join(dir, 'fragment.html')} (${Buffer.byteLength(deck.fragment)} B)`)
-    console.log(`publish: show-page ${dir} ${brand.slug}-${brief['slug']}`)
+    console.log(`publish: show-page ${dir} ${brand.slug}-${stringOr(brief['slug'], '')}`)
     return 0
   } catch (e) {
     if (e instanceof LeakError) {

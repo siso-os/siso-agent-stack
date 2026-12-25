@@ -4,12 +4,12 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { KEBAB_RE, MAX_ACTIVE, isObj, listSpellIds, verifySpells, type Finding, type Spellbook, type VerifyReport } from './spell-verify.ts'
-import { isStringArray, parseJson } from './parse-json.ts'
+import { isStringArray, parseJson, stringOr } from './parse-json.ts'
 
-export const GRIMOIRE_SCHEMA = 'siso.grimoire/1'
+const GRIMOIRE_SCHEMA = 'siso.grimoire/1'
 export type Grimoire = { schema: string; id: string; title: string; spells: string[] }
 
-export const hasGrimoires = (root: string) => existsSync(join(root, 'grimoires'))
+const hasGrimoires = (root: string) => existsSync(join(root, 'grimoires'))
 
 /** Every grimoires/*.json, each checked on its own: schema, id equals file name, 1..7 unique spells that exist. */
 export function loadGrimoires(root: string): { grimoires: Grimoire[]; findings: Finding[] } {
@@ -33,13 +33,13 @@ export function loadGrimoires(root: string): { grimoires: Grimoire[]; findings: 
     if (spells.length < 1 || spells.length > MAX_ACTIVE) bad(`${spells.length} spells; a grimoire holds 1..${MAX_ACTIVE} (anti-shadowing ceiling)`)
     if (new Set(spells).size !== spells.length) bad('spells lists a spell twice')
     for (const s of spells) if (!ids.includes(s)) bad(`lists "${s}" but spells/${s}/ does not exist`)
-    grimoires.push({ schema: GRIMOIRE_SCHEMA, id: name, title: String(raw['title'] ?? name), spells })
+    grimoires.push({ schema: GRIMOIRE_SCHEMA, id: name, title: stringOr(raw['title'], name), spells })
   }
   return { grimoires, findings }
 }
 
 /** Findings for the whole catalog: each grimoire is valid and no spell in spells/ is left in zero grimoires. */
-export function grimoireFindings(root: string): { grimoires: Grimoire[]; findings: Finding[] } {
+function grimoireFindings(root: string): { grimoires: Grimoire[]; findings: Finding[] } {
   const { grimoires, findings } = loadGrimoires(root)
   if (!hasGrimoires(root)) return { grimoires, findings }
   if (!grimoires.length) findings.push({ spell: 'grimoires', code: 'grimoire', msg: 'grimoires/ holds no grimoire' })

@@ -10,7 +10,7 @@ export type ShipExec = (bin: string, args: string[], cwd: string) => { status: n
 
 const defaultExec: ShipExec = (bin, args, cwd) => {
   const r = spawnSync(bin, args, { cwd, encoding: 'utf8', timeout: 120_000, maxBuffer: 8 * 1024 * 1024 })
-  return { status: r.status ?? (r.error ? 127 : 1), stdout: String(r.stdout ?? ''), stderr: String(r.stderr ?? '') }
+  return { status: r.status ?? (r.error ? 127 : 1), stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
 }
 
 export type ShipPrOptions = {

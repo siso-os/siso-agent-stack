@@ -161,6 +161,6 @@ test('CLI guard-check inspects real git diff, enforces maxDiffLoc, and allows su
 
   // Unstaged diff exceeding maxDiffLoc (default 1000) fails even without --changed
   spawnSync('git', ['-C', repo, 'checkout', '--', 'AGENTS.md'])
-  writeFileSync(join(repo, 'src/app.ts'), `${'export const x = 1;\n'.repeat(1050)}`)
+  writeFileSync(join(repo, 'src/app.ts'), 'export const x = 1;\n'.repeat(1050))
   assert.equal(quiet(() => familiarCli(['guard-check', repo, '--snapshot', snap, '--json'])), 1)
 })

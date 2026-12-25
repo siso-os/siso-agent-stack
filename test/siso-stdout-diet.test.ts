@@ -13,10 +13,10 @@ import { must } from '../src/must.ts'
 after(cleanupTmp)
 
 function runCli(args: string[]) {
-  const res = spawnSync(process.execPath, [join(ROOT, 'bin', 'siso-stdout-diet.ts'), ...args], {
+  const res = spawnSync(process.execPath, [join(import.meta.dirname, '../bin', 'siso-stdout-diet.ts'), ...args], {
     cwd: ROOT, env: scrubbedEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000,
   })
-  return { status: res.status ?? 1, stdout: String(res.stdout ?? ''), stderr: String(res.stderr ?? '') }
+  return { status: res.status ?? 1, stdout: res.stdout ?? '', stderr: res.stderr ?? '' }
 }
 
 test('stdout-diet passes small output untouched with no spill file and exit 0', () => {

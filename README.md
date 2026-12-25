@@ -21,7 +21,7 @@ Agents are going to run a lot of the world's businesses. They'll need software t
 
 | | Agent stack |
 |---|---|
-| **Where it fits** | One of seven tools in Agent Kit, which makes the agents good. |
+| **Where it fits** | One of eight tools in Agent Kit, which makes the agents good. |
 | **Today** | The instructions, skills and tools our own agents use, put into your project with one command. |
 | **At 100 times the size** | Every agent, on every project, starts with what all the others have learned. |
 | **The impossible job** | Agents that get better at the job by themselves, and share it with every other agent the same day. |

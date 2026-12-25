@@ -28,17 +28,17 @@ export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== nu
 export const todayIso = (now: Date = new Date()) => now.toISOString().slice(0, 10)
 
 /** Whole days from `from` to `to` (both YYYY-MM-DD, UTC). */
-export function daysBetween(from: string, to: string): number {
+function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 }
-export function validDate(s: unknown): s is string {
+function validDate(s: unknown): s is string {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
   const t = new Date(`${s}T00:00:00Z`)
   return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === s
 }
 
 /** Split SPELL.md into prose lines and fenced blocks. */
-export function fences(text: string): { prose: string[]; blocks: { lang: string; body: string[] }[] } {
+function fences(text: string): { prose: string[]; blocks: { lang: string; body: string[] }[] } {
   const prose: string[] = [], blocks: { lang: string; body: string[] }[] = []
   let cur: { lang: string; body: string[] } | undefined
   for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
@@ -143,7 +143,7 @@ export function validateManifest(m: unknown, id: string, today: string): { code:
 }
 
 /** Validate the SPELL.md text against its manifest: seal, size, frontmatter agreement, a command block, anti-hype. */
-export function validateSpellText(text: string, m: Obj, id: string): { code: string; msg: string }[] {
+function validateSpellText(text: string, m: Obj, id: string): { code: string; msg: string }[] {
   const out: { code: string; msg: string }[] = []
   const bad = (code: string, msg: string) => out.push({ code, msg })
   const lines = countLines(text)

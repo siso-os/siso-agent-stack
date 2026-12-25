@@ -41,7 +41,7 @@ export function edit(root: string, id: string, fn: (text: string, m: SpellJson) 
 }
 export const codes = (root: string, id: string) => verifySpell(root, id, TODAY).findings.map((f) => f.code)
 export const quiet = <T>(fn: () => T): T => {
-  const out = process.stdout.write, err = process.stderr.write
+  const out = process.stdout.write.bind(process.stdout), err = process.stderr.write.bind(process.stderr)
   process.stdout.write = () => true; process.stderr.write = () => true
   try { return fn() } finally { process.stdout.write = out; process.stderr.write = err }
 }

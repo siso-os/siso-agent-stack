@@ -61,14 +61,14 @@ export type FamiliarPolicy = {
 }
 
 /** Hard-frozen guard/policy/workflow/eval paths: neither edited NOR added to by autonomous workers. */
-export const HARD_FROZEN_PATTERNS: readonly string[] = [
+const HARD_FROZEN_PATTERNS: readonly string[] = [
   '.familiar/**', '.siso/**', '.agents/hooks/**', '.github/workflows/**',
   'CODEOWNERS', '.github/CODEOWNERS', 'SCARS.json', 'shape-budget.json', 'agent-kit.lock', 'package.json',
   '**/evals/**', '**/guard/**', '**/*guard*', '**/*tithe*', '**/familiar*.ts', '**/prove-anti-forge*', '**/enforcement-locks*',
 ]
 
 /** Append-only test paths: existing test files are SHA-256 immutable, but NEW regression tests with assertions are allowed. */
-export const APPEND_ONLY_TEST_PATTERNS: readonly string[] = [
+const APPEND_ONLY_TEST_PATTERNS: readonly string[] = [
   '**/test/**', '**/tests/**', '**/*.test.*', '**/*.spec.*',
 ]
 
@@ -126,7 +126,7 @@ export function normalizeRelPath(relPath: string): string | null {
 }
 
 /** Convert a simple glob pattern (*, **, ?) into a strict case-insensitive anchored RegExp (APFS/NTFS safe). */
-export function globToRegExp(pattern: string): RegExp {
+function globToRegExp(pattern: string): RegExp {
   const norm = pattern.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
   let rx = '^'
   for (let i = 0; i < norm.length; i++) {
@@ -142,7 +142,7 @@ export function globToRegExp(pattern: string): RegExp {
 }
 
 /** True if relPath hits any hard-frozen guard/policy/workflow or custom non-test frozen pattern (fail-closed). */
-export function isHardFrozenPath(relPath: string, patterns: readonly string[] = []): boolean {
+function isHardFrozenPath(relPath: string, patterns: readonly string[] = []): boolean {
   const norm = normalizeRelPath(relPath)
   if (norm === null) return true
   const customHard = patterns.filter((p) => !APPEND_ONLY_SET.has(p))

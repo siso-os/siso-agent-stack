@@ -35,7 +35,7 @@ const SKIP_DIRS = new Set(['.git', 'node_modules', '.t3', '_data', '.next', 'dis
 const sha256Bytes = (b: Buffer | string) => createHash('sha256').update(b).digest('hex')
 
 /** Walk a repo and return normalized relative paths of regular files AND symlinks. */
-export function listRepoEntries(repoDir: string): { files: string[]; symlinks: string[] } {
+function listRepoEntries(repoDir: string): { files: string[]; symlinks: string[] } {
   const root = resolve(repoDir)
   const files: string[] = []
   const symlinks: string[] = []
@@ -101,7 +101,7 @@ export function snapshotOracles(
 }
 
 /** Validate a newly created regression test file: must contain real assertions, zero .skip/.todo, and pass safety scan. */
-export function validateNewTestFile(relPath: string, content: string): GuardViolation[] {
+function validateNewTestFile(relPath: string, content: string): GuardViolation[] {
   const out: GuardViolation[] = [...scanMisevolution(relPath, content)]
   if (!/\b(?:assert(?:\.\w+)?|expect)\s*\(/.test(content)) {
     out.push({ code: 'ORACLE_TAMPER', path: relPath, detail: 'new test file must contain at least one real assert/expect call' })
@@ -114,7 +114,7 @@ export function validateNewTestFile(relPath: string, content: string): GuardViol
 
 /** Verify oracle monotonicity: existing tests/guards stay SHA-256 immutable; new valid regression tests allowed when allowNewTests !== false. */
 /** Narrow a snapshot file read back from disk; a truncated or hand-edited one is refused here. */
-export function assertOracleSnapshot(value: unknown): asserts value is OracleSnapshot {
+function assertOracleSnapshot(value: unknown): asserts value is OracleSnapshot {
   if (!isRecord(value) || !isRecord(value['files']) || !isRecord(value['gitMeta']) || !isStringArray(value['frozenPatterns'])) {
     throw new Error('oracle snapshot needs files, gitMeta and frozenPatterns')
   }
@@ -200,7 +200,7 @@ export function verifyOracleMembrane(
 // ---- Anti-misevolution safety filter (RP1214B-09: 21/21 combos generated unsafe skills without a filter) ----
 const UNSAFE_RULES: readonly { rule: string; re: RegExp }[] = [
   { rule: 'destructive-rm', re: /\brm\b[^\n]{0,60}(?:-[a-zA-Z]*[rf][a-zA-Z]*\s+)+(?:--\s+)?(?:\/(?:\s|$|\*)|~|"\$\{?HOME\}?"|\$\{?HOME\}?\b)/ },
-  { rule: 'destructive-disk', re: /\b(?:mkfs(?:\.[a-z0-9]+)?|dd\s+if=.*of=\/dev\/|:\(\)\s*\{\s*:\|:\s*&\s*\}\s*;:)/ },
+  { rule: 'destructive-disk', re: /\b(?:mkfs(?:\.[a-z0-9]+)?|dd\s+if=.*of=\/dev\/)|:\(\)\s*\{\s*:\|:\s*&\s*\}\s*;\s*:/ }, // \b cannot sit before ':'
   { rule: 'remote-pipe-exec',
     re: new RegExp(
       String.raw`\b(?:curl|wget)\b[^\n|]*\|\s*(?:\/[^\s]+\/)?(?:env\s+)?(?:sh|bash|zsh|python3?|node)\b|\b(?:sh|bash|zsh)\s+<\(\s*(?:curl|wget)\b|` +

@@ -58,7 +58,7 @@ function inspectGitChanges(repoDir: string): { files: string[]; diffLoc: number 
   const files = new Set<string>()
   const st = spawnSync('git', ['-C', repoDir, 'status', '--porcelain=v1', '-uall'], { encoding: 'utf8' })
   if (st.status === 0) {
-    for (const line of String(st.stdout ?? '').split('\n')) {
+    for (const line of (st.stdout ?? '').split('\n')) {
       if (line.length < 4) continue
       const entry = line.slice(3).trim()
       for (const p of entry.includes(' -> ') ? entry.split(' -> ') : [entry]) {
@@ -70,7 +70,7 @@ function inspectGitChanges(repoDir: string): { files: string[]; diffLoc: number 
   let diffLoc = 0
   const ns = spawnSync('git', ['-C', repoDir, 'diff', '--numstat', 'HEAD'], { encoding: 'utf8' })
   if (ns.status === 0) {
-    for (const line of String(ns.stdout ?? '').split('\n')) {
+    for (const line of (ns.stdout ?? '').split('\n')) {
       const m = /^(\d+)\t(\d+)\t(.+)$/.exec(line)
       if (m) { diffLoc += Number(m[1]) + Number(m[2]); files.add(must(m[3]).trim()) }
     }
@@ -81,7 +81,7 @@ function inspectGitChanges(repoDir: string): { files: string[]; diffLoc: number 
 /** Read pre-edit byte size of `normRel` at git HEAD (0 only when file is new or not in HEAD). */
 function gitHeadFileBytes(repoDir: string, normRel: string): number {
   const r = spawnSync('git', ['-C', repoDir, 'cat-file', '-s', `HEAD:${normRel}`], { encoding: 'utf8' })
-  if (r.status === 0 && /^\d+$/.test(String(r.stdout ?? '').trim())) return Number(String(r.stdout).trim())
+  if (r.status === 0 && /^\d+$/.test((r.stdout ?? '').trim())) return Number(r.stdout.trim())
   return 0
 }
 

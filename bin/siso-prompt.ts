@@ -149,7 +149,9 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
       const brickIds = [...new Set([...(missionId && catalog.missionById.has(missionId) ? must(catalog.missionById.get(missionId)).bricks : []),
         ...splitCsv(flags.get('bricks'))])]
       const prsRaw = first('prs'), prsMerged = prsRaw ? Number(prsRaw) : 0
-      if (!Number.isInteger(prsMerged) || prsMerged < 0 || prsMerged > 100) throw new UsageError('--prs must be the count of PRs merged (0-100), not a PR number')
+      if (!Number.isInteger(prsMerged) || prsMerged < 0 || prsMerged > 100) {
+        throw new UsageError('--prs must be the count of PRs merged (0-100), not a PR number')
+      }
       const rec = recordReceipt({
         missionId, brickIds, promptSha256: first('sha') ?? null, repo: first('repo') ?? null, outcome,
         prsMerged, metricBefore: first('before') ?? null, metricAfter: first('after') ?? null,

@@ -12,11 +12,11 @@ import { cleanupTmp, mkTmp } from './helpers.ts'
 after(cleanupTmp)
 
 function runCli(args: string[], input?: string) {
-  const res = spawnSync(process.execPath, [join(ROOT, 'bin', 'siso-atomic-write.ts'), ...args], {
+  const res = spawnSync(process.execPath, [join(import.meta.dirname, '../bin', 'siso-atomic-write.ts'), ...args], {
     cwd: ROOT, env: scrubbedEnv(), encoding: 'utf8', input,
     stdio: [input !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'], timeout: 20_000,
   })
-  return { status: res.status ?? 1, stdout: String(res.stdout ?? ''), stderr: String(res.stderr ?? '') }
+  return { status: res.status ?? 1, stdout: res.stdout ?? '', stderr: res.stderr ?? '' }
 }
 
 test('atomic-write preserves existing target when producer fails, emits corrupt JSONL, or violates --min-rows', () => {

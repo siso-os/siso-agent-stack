@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { CLIENTS, ROOT } from '../src/brand.ts'
 import { FICTIONAL_CREATOR, SAMPLES, creatorListFile, mkTmp } from './helpers.ts'
 
-const BIN = join(ROOT, 'bin/cyto-showcase.ts')
+const BIN = join(import.meta.dirname, '../bin/cyto-showcase.ts')
 const EXAMPLE = join(ROOT, 'showcase/examples/acme-v3-stack.json')
 const run = (...args: string[]) => spawnSync(process.execPath, [BIN, ...args],
   { encoding: 'utf8', env: { ...process.env, SISO_CREATOR_HASHES: '', CYTO_CREATOR_HASHES: '' } })

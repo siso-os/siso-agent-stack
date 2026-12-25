@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { asRecord, isRecord, isStringArray, parseJson, records } from './parse-json.ts'
+import { asRecord, isRecord, isStringArray, parseJson, records, stringOr } from './parse-json.ts'
 import { reportError, reportUnlessMissing } from './report-error.ts'
 
 export interface RunnerRecord {
@@ -55,10 +55,10 @@ function defaultGhRunnerFetcher(repo: string): { ok: true; runners: RunnerRecord
     const runners = raw['runners'] ?? []
     if (!Array.isArray(runners)) throw new TypeError('gh reply: runners is not a list')
     const list = records(runners).map((r) => ({
-      name: String(r['name'] ?? ''),
-      status: String(r['status'] ?? 'offline'),
+      name: stringOr(r['name'], ''),
+      status: stringOr(r['status'], 'offline'),
       busy: Boolean(r['busy']),
-      labels: records(r['labels']).map((l) => String(l['name'] ?? '')).filter(Boolean),
+      labels: records(r['labels']).map((l) => stringOr(l['name'], '')).filter(Boolean),
     }))
     return { ok: true, runners: list }
   } catch (e) {

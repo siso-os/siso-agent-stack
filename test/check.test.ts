@@ -4,11 +4,10 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ROOT } from '../src/brand.ts'
 import { SAMPLES, cleanupTmp, copyStack, mkTmp } from './helpers.ts'
 
 after(cleanupTmp)
-const BIN = join(ROOT, 'bin/cyto-install.ts')
+const BIN = join(import.meta.dirname, '../bin/cyto-install.ts')
 const home = mkTmp('cyto-home-')
 const run = (...args: string[]) =>
   spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, SISO_CREATOR_HASHES: '', CYTO_CREATOR_HASHES: '' } })

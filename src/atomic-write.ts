@@ -86,8 +86,8 @@ export function runAtomicWrite(opts: AtomicWriteOptions): AtomicWriteReport {
       stdio: ['ignore', 'pipe', 'pipe'], timeout: opts.timeoutMs ?? 60_000, maxBuffer: 64 * 1024 * 1024,
     })
     if (res.error) return fail(EXIT_USAGE, `producer failed to spawn: ${res.error.message}`)
-    if ((res.status ?? 1) !== 0) return fail(EXIT_FAIL, `producer exited ${res.status ?? 1}: ${String(res.stderr ?? '').trim().slice(0, 240)}`)
-    payload = String(res.stdout ?? '')
+    if ((res.status ?? 1) !== 0) return fail(EXIT_FAIL, `producer exited ${res.status ?? 1}: ${(res.stderr ?? '').trim().slice(0, 240)}`)
+    payload = res.stdout ?? ''
   }
 
   const check = validatePayload(payload, format, minRows, minBytes)

@@ -5,7 +5,6 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ROOT } from '../src/brand.ts'
 import {
   DEFAULT_MANUAL_REL,
   renderFieldManual,
@@ -18,7 +17,7 @@ function mkHome(): string {
 }
 
 function runCli(args: readonly string[], env: NodeJS.ProcessEnv = process.env) {
-  return spawnSync(process.execPath, [join(ROOT, 'bin/siso-field-manual.ts'), ...args], {
+  return spawnSync(process.execPath, [join(import.meta.dirname, '../bin/siso-field-manual.ts'), ...args], {
     encoding: 'utf8',
     env: { ...env, NODE_TEST_CONTEXT: undefined },
   })

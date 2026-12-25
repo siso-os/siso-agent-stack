@@ -125,8 +125,8 @@ export function castScript(opts: {
   })
   const wallMs = Number((performance.now() - t0).toFixed(3))
   let exitCode: number
-  let stdout = String(res.stdout ?? '')
-  const stderr = String(res.stderr ?? '')
+  let stdout = res.stdout ?? ''
+  const stderr = res.stderr ?? ''
 
   if (res.error && (res.error as NodeJS.ErrnoException).code === 'ETIMEDOUT') {
     exitCode = 124

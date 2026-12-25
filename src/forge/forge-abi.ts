@@ -7,14 +7,14 @@ import { sha256 } from './registry.ts'
 export {
   appendCastTelemetry, atomicWriteFile, estimateTokens, INDEX_SCHEMA, loadRegistryIndex,
   readCastTelemetry, rebuildRegistryIndex, sha256,
-  type CastTelemetryEntry, type IndexEntry, type RegistryIndex,
+  type IndexEntry,
 } from './registry.ts'
-import { asRecord, parseJson } from '../parse-json.ts'
+import { asRecord, parseJson, stringOr } from '../parse-json.ts'
 
 export const CAST_ABI_SCHEMA = 'siso.cast-abi/1'
 export const DEOPT_PACKET_SCHEMA = 'siso.deopt-packet/1'
 export const FORGE_SCHEMA = 'siso.forge/1'
-export const SPELL_SCHEMA = 'siso.spell/1'
+const SPELL_SCHEMA = 'siso.spell/1'
 
 export const EXIT_OK = 0
 export const EXIT_FAIL = 1
@@ -25,8 +25,8 @@ export const KEBAB_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 export const SHELL_META_RE = /[;&|`$><\r\n]/
 export const SECRET_PATH_RE =
   /(?:^|\/)(?:\.env(?:\..+)?|\.credentials|id_rsa|id_ed25519|secrets?(?:\.[^/]+)?|[^/]+\.(?:pem|key|p12)|[^/]*(?:payroll|cccd)[^/]*)$/i
-export const SENSITIVE_SUBPATH_RE = /(?:^|\/)(?:\.git\/config|\.credentials\/|\.aws\/credentials|etc\/|private\/etc\/)/i
-export const PARAM_SLOT_RE = /^\{\{[a-zA-Z0-9_-]+\}\}$/
+const SENSITIVE_SUBPATH_RE = /(?:^|\/)(?:\.git\/config|\.credentials\/|\.aws\/credentials|etc\/|private\/etc\/)/i
+const PARAM_SLOT_RE = /^\{\{[a-zA-Z0-9_-]+\}\}$/
 
 export const DEFAULT_SAFE_BINS: ReadonlySet<string> = new Set([
   'node', 'git', 'python3', 'npm', 'npx', 'rg', 'fd', 'wc', 'diff', 'jq', 'shasum', 'tsc', 'pytest', 'go', 'cargo', 'ls', 'stat', 'oxlint', 'biome', 'eslint',
@@ -41,15 +41,8 @@ export interface InputFieldSpec {
 }
 export type InputSchemaMap = Record<string, InputFieldSpec>
 
-export interface DeoptPacket {
-  readonly schema: typeof DEOPT_PACKET_SCHEMA; readonly ok: false; readonly exitCode: 75; readonly deopt: true
-  readonly scriptId: string; readonly deoptReason: string; readonly escalationTier: 'T1-ritual' | 'T2-high'
-  readonly received: Record<string, unknown>; readonly expectedSchema: InputSchemaMap
-  readonly wallMs: number; readonly tokens: 0; readonly costUsd: 0
-}
-
 export const todayIso = (now: Date = new Date()): string => now.toISOString().slice(0, 10)
-export function futureIsoDate(days: number, now: Date = new Date()): string {
+function futureIsoDate(days: number, now: Date = new Date()): string {
   return new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10)
 }
 
@@ -77,7 +70,7 @@ export function checkUnsafeToken(token: string, opts: { allowSlot?: boolean; all
 }
 
 /** Strip hype/exclamation marks from prose so generated SPELL.md always satisfies siso.spell/1 anti-slop rules. */
-export function sanitizeSpellProse(text: string): string {
+function sanitizeSpellProse(text: string): string {
   return text
     .replaceAll('!', '.')
     .replace(new RegExp(
@@ -142,9 +135,9 @@ export function verifyForgedBundle(bundleDir: string, timeoutMs = 30_000) {
 
   const schemaRes = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', runPath, '--schema'],
     { cwd: bundleDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs })
-  if (schemaRes.status !== 0) return fail(`--schema exited ${schemaRes.status}: ${String(schemaRes.stderr ?? '').trim()}`)
+  if (schemaRes.status !== 0) return fail(`--schema exited ${schemaRes.status}: ${(schemaRes.stderr ?? '').trim()}`)
   let schemaObj: Record<string, unknown>
-  try { schemaObj = asRecord(parseJson(String(schemaRes.stdout ?? '').trim())) } catch { return fail('--schema stdout is not valid JSON') }
+  try { schemaObj = asRecord(parseJson((schemaRes.stdout ?? '').trim())) } catch { return fail('--schema stdout is not valid JSON') }
   if (schemaObj['abi'] !== CAST_ABI_SCHEMA || schemaObj['tier'] !== 'T0-cantrip' || schemaObj['tokens'] !== 0 || schemaObj['costUsd'] !== 0) {
     return fail(`--schema must declare abi="${CAST_ABI_SCHEMA}", tier="T0-cantrip", tokens=0, costUsd=0`)
   }
@@ -152,11 +145,11 @@ export function verifyForgedBundle(bundleDir: string, timeoutMs = 30_000) {
   const selfRes = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', runPath, '--self-test'],
     { cwd: bundleDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs })
   let selfReport: Record<string, unknown> | undefined
-  try { selfReport = asRecord(parseJson(String(selfRes.stdout ?? '').trim())) } catch {
-    return fail(`--self-test exited ${selfRes.status} with non-JSON stdout: ${String(selfRes.stderr ?? '').slice(0, 200)}`, { schemaOk: true })
+  try { selfReport = asRecord(parseJson((selfRes.stdout ?? '').trim())) } catch {
+    return fail(`--self-test exited ${selfRes.status} with non-JSON stdout: ${(selfRes.stderr ?? '').slice(0, 200)}`, { schemaOk: true })
   }
-  if (selfRes.status !== 0 || selfReport['ok'] !== true) return fail(`--self-test failed (exit ${selfRes.status}): ${String(selfReport['reason']
-    ?? selfRes.stderr ?? 'unknown')}`, { schemaOk: true, selfTestReport: selfReport })
+  if (selfRes.status !== 0 || selfReport['ok'] !== true) return fail(`--self-test failed (exit ${selfRes.status}): ${stringOr(selfReport['reason'],
+    selfRes.stderr ?? 'unknown')}`, { schemaOk: true, selfTestReport: selfReport })
   if (selfReport['plantedDefectCaught'] !== true) return fail('--self-test did not prove plantedDefectCaught=true',
     { schemaOk: true, selfTestOk: true, selfTestReport: selfReport })
   if (selfReport['oodDeoptExit75'] !== true) return fail('--self-test did not prove oodDeoptExit75=true',
@@ -164,7 +157,7 @@ export function verifyForgedBundle(bundleDir: string, timeoutMs = 30_000) {
 
   const testRes = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', '--test', testPath],
     { cwd: bundleDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs })
-  if (testRes.status !== 0) return fail(`run.test.ts failed (exit ${testRes.status}): ${String(testRes.stderr || testRes.stdout).slice(0, 300)}`,
+  if (testRes.status !== 0) return fail(`run.test.ts failed (exit ${testRes.status}): ${(testRes.stderr || testRes.stdout).slice(0, 300)}`,
     { schemaOk: true, selfTestOk: true, dryRunOk: true, plantedDefectCaught: true, oodDeoptExit75: true, selfTestReport: selfReport })
   return { ok: true, schemaOk: true, selfTestOk: true, dryRunOk: true, plantedDefectCaught: true, oodDeoptExit75: true, unitTestsOk: true,
     wallMs: Number((performance.now() - t0).toFixed(3)), selfTestReport: selfReport }

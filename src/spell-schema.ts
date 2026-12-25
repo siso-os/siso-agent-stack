@@ -17,7 +17,7 @@ export const MAX_REVIEW_DAYS = 90
 export const FORBIDDEN_UPSTREAM_RE =
   /(?:cursor\/plugins|anthropics\/skills|vercel-labs\/agent-skills|vercel-labs\/just-bash|karpathy\/autoresearch|trailofbits\/skills)(?:$|[/?#])/i
 export const KEBAB_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/
-export const LOCK_REL = '.siso/grimoire.lock.json'
+const LOCK_REL = '.siso/grimoire.lock.json'
 /** Per-source lock path so two repos compiled into one target never clobber each other's links. */
 export function lockRelFor(source: string, o: { lockName?: string | undefined; legacy?: boolean | undefined } = {}): string {
   if (o.legacy) return LOCK_REL

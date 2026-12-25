@@ -4,15 +4,20 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
-import { SISO_VERSION, CYTO_VERSION, renderCockpit } from '../src/cockpit.ts'
+import { SISO_VERSION, renderCockpit } from '../src/cockpit.ts'
 import { runExitDrill } from '../src/exit-drill.ts'
 import { copyStack, cleanupTmp, mkTmp, creatorListFile } from './helpers.ts'
 import { must } from '../src/must.ts'
 
 after(cleanupTmp)
 const fresh = 'siso-install-receipt.json', legacy = 'cyto-install-receipt.json'
+const BINS: Readonly<Record<string, string>> = {
+  'siso-install': join(import.meta.dirname, '../bin/siso-install.ts'), 'cyto-install': join(import.meta.dirname, '../bin/cyto-install.ts'),
+  'siso-showcase': join(import.meta.dirname, '../bin/siso-showcase.ts'), 'cyto-showcase': join(import.meta.dirname, '../bin/cyto-showcase.ts'),
+  'siso-cockpit': join(import.meta.dirname, '../bin/siso-cockpit.ts'), 'cyto-cockpit': join(import.meta.dirname, '../bin/cyto-cockpit.ts'),
+}
 const cli = (name: string, args: string[], overrides: Record<string, string> = {}) =>
-  spawnSync(process.execPath, [join(ROOT, 'bin', name + '.ts'), ...args], {
+  spawnSync(process.execPath, [BINS[name] ?? assert.fail(`no bin ${name}`), ...args], {
     encoding: 'utf8', env: { ...process.env, HOME: mkTmp(), CYTO_CREATOR_HASHES: '', SISO_CREATOR_HASHES: '', ...overrides },
   })
 const read = (dir: string, path: string) => readFileSync(join(dir, path), 'utf8')
@@ -105,7 +110,6 @@ test('both creator list settings stay active together on both commands', () => {
 test('client locks stay neutral and historical generator locks still verify byte for byte', () => {
   const ROLES_TEXT = read(ROOT, 'examples/acme-roles.json')
   const files = renderCockpit(JSON.parse(ROLES_TEXT))
-  assert.equal(SISO_VERSION, CYTO_VERSION)
   assert.equal(JSON.parse(files['upstream.lock'] ?? '').generator, 'agent-cockpit')
   const legacy = (files['upstream.lock'] ?? '').replace('"agent-cockpit"', '"cyto-cockpit"')
   const previous = { ...files, 'upstream.lock': legacy }

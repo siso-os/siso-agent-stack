@@ -8,7 +8,7 @@ function runKitCli(kitPath: string, args: string[]) {
   const res = spawnSync(process.execPath, [join(kitPath, 'bin', 'siso-kit.ts'), ...args], {
     env: { ...process.env, TZ: 'UTC' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000,
   })
-  return { status: res.status ?? 1, stdout: String(res.stdout ?? ''), stderr: String(res.stderr ?? ''), error: res.error?.message }
+  return { status: res.status ?? 1, stdout: res.stdout ?? '', stderr: res.stderr ?? '', error: res.error?.message }
 }
 
 function parseDoctorJson(stdout: string) {

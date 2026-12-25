@@ -21,7 +21,7 @@ const edit = (root: string, relative: string, mutate: (s: string) => string) => 
   writeFileSync(file, after)
 }
 const install = (root: string, target: string) => spawnSync(process.execPath,
-  [join(ROOT, 'bin/cyto-install.ts'), '--root', root, '--target', target],
+  [join(import.meta.dirname, '../bin/cyto-install.ts'), '--root', root, '--target', target],
   { encoding: 'utf8', env: { ...process.env, HOME: mkTmp(), SISO_CREATOR_HASHES: '', CYTO_CREATOR_HASHES: '' } })
 
 test('the copy installation is navigable without the source checkout', () => {
@@ -96,7 +96,7 @@ test('a nested portable install leaves personal and project catalogs unchanged a
   const portable = join(project, '.siso', 'portable')
   const local = join(project, '.codex', 'skills', 'correct')
   const personal = join(home, '.agents', 'skills', 'correct')
-  const cli = join(ROOT, 'bin/siso-install.ts')
+  const cli = join(import.meta.dirname, '../bin/siso-install.ts')
   const env = { ...process.env, HOME: home, SISO_CREATOR_HASHES: '', CYTO_CREATOR_HASHES: '' }
   for (const dir of [personal, local]) {
     mkdirSync(dir, { recursive: true })

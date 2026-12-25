@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ROOT } from './brand.ts'
 import { scanText } from './bullshit-detector.ts'
-import { composePrompt, loadPromptsCatalog, recordUsage, type Effort } from './prompt-os.ts'
+import { composePrompt, loadPromptsCatalog, recordUsage } from './prompt-os.ts'
 import { KEBAB_RE, isObj, verifySpell } from './spell-verify.ts'
 import { assertEntrypoint, executeEntrypoint } from './spell-entrypoint.ts'
 import { ObservationError, WAKES_LOG_REL, emitEvidenceEcho, evaluateStewardWake } from './spell-observe.ts'
@@ -85,7 +85,7 @@ function spellExec(a: Record<string, unknown>, deps: Deps = {}): unknown {
     const strArr = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
     const baseMissions = strArr(args['missions'])
     const missions = id !== 'auto' && id !== 'mashup' && !baseMissions.includes(id) ? [id, ...baseMissions] : baseMissions
-    const effort = args['effort'] === 'low' || args['effort'] === 'medium' || args['effort'] === 'high' ? (args['effort'] as Effort) : undefined
+    const effort = args['effort'] === 'low' || args['effort'] === 'medium' || args['effort'] === 'high' ? args['effort'] : undefined
     try {
       const composed = composePrompt(catalog, {
         missions,

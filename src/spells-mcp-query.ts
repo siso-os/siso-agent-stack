@@ -8,7 +8,7 @@ import { ROOT } from './brand.ts'
 import { BRICK_SLOTS, loadPromptsCatalog, searchPrompts, type BrickRole } from './prompt-os.ts'
 import { isObj, listSpellIds } from './spell-verify.ts'
 import { parseFrontmatter } from './skills.ts'
-import { asRecord, isStringArray, parseJson } from './parse-json.ts'
+import { asRecord, isStringArray, parseJson, stringOr } from './parse-json.ts'
 import { reportError } from './report-error.ts'
 
 export const DOMAINS = ['spells', 'world', 'pantheon', 'gq', 'corpus', 'lounge', 'prompts'] as const
@@ -27,7 +27,7 @@ export const spellRoots = (env: Env = process.env): string[] =>
 export const defaultRun: Run = (cmd, argv) => {
   try { return execFileSync(cmd, argv, { encoding: 'utf8', timeout: 20_000, maxBuffer: 4_000_000, stdio: ['ignore', 'pipe', 'pipe'] }) } catch (e) {
     const err = e as { stderr?: string; message: string }
-    throw new ToolError(`${cmd} failed: ${(err.stderr || err.message).toString().slice(0, 400)}`)
+    throw new ToolError(`${cmd} failed: ${(err.stderr || err.message).slice(0, 400)}`)
   }
 }
 
@@ -62,7 +62,7 @@ function querySpells(roots: string[], query: string, kind: string | undefined, l
         const m = asRecord(parseJson(readFileSync(join(root, 'spells', id, 'spell.json'), 'utf8')))
         const fm = parseFrontmatter(readFileSync(join(root, 'spells', id, 'SPELL.md'), 'utf8')).data
         const triggers = isObj(m['invocation']) && Array.isArray(m['invocation']['triggers']) ? m['invocation']['triggers'].join(' ') : ''
-        const s = score(`${id} ${m['title']} ${triggers} ${fm['description'] ?? ''}`.toLowerCase(), id)
+        const s = score(`${id} ${stringOr(m['title'], '')} ${triggers} ${stringOr(fm['description'], '')}`.toLowerCase(), id)
         if (s > 0 && (!kind || kind === 'spell' || kind === m['school'] || kind === m['tier'])) hits.push({ root: rootName, type: 'spell', id,
           title: String(m['title']), school: String(m['school']), tier: String(m['tier']), version: String(m['version']), score: s })
       } catch (error) { reportError(`spell search skipped ${id} (spell verify reports it)`, error) }

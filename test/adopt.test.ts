@@ -11,7 +11,7 @@ import { SAMPLES, cleanupTmp, copyStack, mkTmp } from './helpers.ts'
 
 after(cleanupTmp)
 
-const BIN = join(ROOT, 'bin/siso-adopt.ts')
+const BIN = join(import.meta.dirname, '../bin/siso-adopt.ts')
 const HOME = mkTmp('adopt-home-')
 const FILES = sourceFiles(ROOT).length
 const KIT_OPEN = "<!-- siso-kit: from here to the end mark is the kit's, written by sync -->"
@@ -29,6 +29,7 @@ test('package.json registers siso-adopt and CLI validates flags and exit codes',
   const help = run(['--help'])
   assert.equal(help.status, 0, help.stderr)
   assert.match(help.stdout, /^usage: siso-adopt/)
+  assert.ok(help.stdout.includes('[--root <dir>] [--creator-hashes <file>]'))
   assert.equal(run(['--unknown']).status, 1)
   assert.equal(run(['--check', '--dry-run']).status, 1)
   assert.equal(run(['--check', '--force']).status, 1)
@@ -87,6 +88,9 @@ test('symlink install passes --check without repeating --mode symlink', () => {
   assert.equal(checked.status, 0, checked.stderr)
   const out = JSON.parse(checked.stdout)
   assert.equal(out.installMode, 'symlink')
+  const explicit = run(['--target', target, '--check', '--mode', 'copy', '--json'])
+  assert.equal(explicit.status, 1)
+  assert.equal(JSON.parse(explicit.stdout).installMode, 'copy')
   assert.equal(out.stack.status, 'unchanged')
 })
 

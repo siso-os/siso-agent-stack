@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { ROOT } from '../src/brand.ts'
-import { CYTO_VERSION, ORG_REPO, RENDERED_NAMES, SEAT_ID, SKILL_PACK, parseRoles, renderCockpit, validateRoles, type Roles } from '../src/cockpit.ts'
+import { ORG_REPO, SISO_VERSION, RENDERED_NAMES, SEAT_ID, SKILL_PACK, parseRoles, renderCockpit, validateRoles, type Roles } from '../src/cockpit.ts'
 import { runExitDrill } from '../src/exit-drill.ts'
 import { mkTmp } from './helpers.ts'
 
@@ -71,7 +71,7 @@ test('bifrost keys: integer cents only, no raw key, an env var name per seat', (
 test('upstream.lock records the version, roles digest and a SHA-256 per rendered file', () => {
   const files = renderCockpit(roles())
   const lock = JSON.parse(files['upstream.lock'] ?? '')
-  assert.equal(lock.generatorVersion, CYTO_VERSION)
+  assert.equal(lock.generatorVersion, SISO_VERSION)
   assert.equal(lock.agencyRuntimeDeps, 0)
   assert.match(lock.rolesSha256, /^[0-9a-f]{64}$/)
   assert.deepEqual(Object.keys(lock.files), ['bifrost-virtual-keys.json', 'claude-managed-settings.json', 't3-policy.json'])
@@ -87,8 +87,8 @@ test('render is deterministic and ignores seat order and key order in roles.json
   assert.deepEqual(renderCockpit(flipped as Roles), a)
   assert.deepEqual(renderCockpit(roles()), a)
 })
-test('CYTO_VERSION matches package.json', () => {
-  assert.equal(JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version, CYTO_VERSION)
+test('SISO_VERSION matches package.json', () => {
+  assert.equal(JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version, SISO_VERSION)
 })
 test('the shipped JSON schema and the validator use the same patterns and enums', () => {
   const schema = JSON.parse(readFileSync(join(ROOT, 'cockpit/roles.schema.json'), 'utf8'))

@@ -38,7 +38,7 @@ function runValidator(cmd: readonly string[], args: readonly string[], cwd: stri
   if (!bin) return { status: 2, stderr: 'empty validator command' }
   const res = spawnSync(bin, [...prefix, ...args], { cwd, env: scrubbedEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs })
   if (res.error) return { status: 2, stderr: res.error.message }
-  return { status: res.status ?? 1, stderr: String(res.stderr ?? '') }
+  return { status: res.status ?? 1, stderr: res.stderr ?? '' }
 }
 
 function discoverFixtures(dir: string): { valid: string[]; defect: string[] } {

@@ -11,7 +11,7 @@ import { SAMPLES, cleanupTmp, copyStack, mkTmp } from './helpers.ts'
 import { must } from '../src/must.ts'
 
 after(cleanupTmp)
-const BIN = join(ROOT, 'bin/cyto-install.ts')
+const BIN = join(import.meta.dirname, '../bin/cyto-install.ts')
 const home = mkTmp('cyto-home-')
 const run = (...args: string[]) =>
   spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, SISO_CREATOR_HASHES: '', CYTO_CREATOR_HASHES: '' } })
@@ -84,9 +84,9 @@ test('--dry-run plans every file and writes nothing, not even the target', () =>
 test('--dry-run on an installed target changes no bytes', () => {
   const t = mkTmp()
   run('--target', t)
-  const snap = readdirSync(t, { recursive: true }).toSorted().join()
+  const snap = readdirSync(t, { recursive: true }).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join()
   assert.equal(run('--target', t, '--dry-run').status, 0)
-  assert.equal(readdirSync(t, { recursive: true }).toSorted().join(), snap)
+  assert.equal(readdirSync(t, { recursive: true }).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(), snap)
 })
 test('an unmanaged file at a destination is refused, and nothing at all is written', () => {
   const t = mkTmp()

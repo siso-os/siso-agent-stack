@@ -12,7 +12,7 @@ import { BRICK_SLOTS, composePrompt, loadPromptsCatalog, searchPrompts, verifyPr
 import { asRecord, parseJson, records } from '../src/parse-json.ts'
 import { mkTmp } from './helpers.ts'
 
-const CLI = join(ROOT, 'bin', 'siso-prompt.ts')
+const CLI = join(import.meta.dirname, '../bin', 'siso-prompt.ts')
 // compose records usage; keep it out of whichever directory the tests are run from
 process.env['SISO_PROMPTS_STATE_DIR'] = mkTmp('siso-prompts-v2-usage-')
 const runCli = (args: string[]) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' })
