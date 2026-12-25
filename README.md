@@ -102,37 +102,41 @@ to check the current event source. See the [evidence contract](profiles/owner-co
 
 ## Use personal guides and Agent Kit in one project
 
-Use a separate install directory when your personal catalog already contains
-names such as `correct`. In a fresh Git project, set `PROJECT`, `STACK` and `KIT`
-to the absolute paths of the project, this checkout and the Agent Kit source
-in the SISO ecosystem checkout. The following commands install both tools.
+Use a separate install directory when your personal catalog already has names such as
+`correct`. Set `PROJECT`, `STACK` and `KIT` to the project, this checkout and
+`siso-ecosystem`. One command installs the portable guides, adds a marker-bounded
+pointer to `AGENTS.md`, runs `siso-kit` (`init` or `sync`) and verifies with `doctor`:
 
 ```sh
-test -d "${PROJECT:?Set PROJECT}" && test -d "${STACK:?Set STACK}" && test -d "${KIT:?Set KIT}" || exit 1
-version=$(node -p 'require(process.argv[1]).version' "$KIT/package.json")
-node "$STACK/bin/siso-install.ts" --target "$PROJECT/.siso/portable"
-node "$KIT/bin/siso-agent-kit.ts" sync "$PROJECT" --source "$KIT" \
-  --kit-version "$version" --targets claude,codex,t3
-node "$STACK/bin/siso-install.ts" --check --root "$PROJECT/.siso/portable"
-node "$KIT/bin/siso-agent-kit.ts" doctor "$PROJECT" --upstream "$version"
-node "$KIT/bin/siso-agent-kit.ts" route-check "$PROJECT"
+node "$STACK/bin/siso-adopt.ts" --target "$PROJECT" --kit "$KIT" --dry-run
+node "$STACK/bin/siso-adopt.ts" --target "$PROJECT" --kit "$KIT"
+node "$STACK/bin/siso-adopt.ts" --target "$PROJECT" --kit "$KIT" --check
 ```
 
-Add this line once to the project’s existing `AGENTS.md`.
+Omit `--kit "$KIT"` for portable guides and the `AGENTS.md` pointer only; add `--json`
+or `--mode symlink` as needed. Re-runs are idempotent and preserve text outside
+`<!-- siso-agent-stack:start/end -->` (and refuse to edit a wholly `siso-kit`-owned
+`AGENTS.md`). Keep `.siso/portable` with `siso-kit` (`doctor` flags unowned files in
+`.agents/` as `kit/unowned-plane-file`). Manual equivalent (Bedrock 3.0.0 moved project
+stamping from `siso-agent-kit.ts` to `siso-kit.ts`):
+
+```sh
+node "$STACK/bin/siso-install.ts" --target "$PROJECT/.siso/portable"
+# Add the pointer block to AGENTS.md first so kit.lock records guide: "own".
+node "$KIT/bin/siso-kit.ts" init "$PROJECT" --name my-project   # or: sync "$PROJECT"
+node "$STACK/bin/siso-install.ts" --check --root "$PROJECT/.siso/portable"
+node "$KIT/bin/siso-kit.ts" doctor "$PROJECT"
+```
 
 ```md
-Use [the project guides](.siso/portable/AGENTS.stack.md) for project-specific workflows.
+<!-- siso-agent-stack:start -->
+Use the project guides at `.siso/portable/AGENTS.stack.md` for project-specific workflows.
+<!-- siso-agent-stack:end -->
 ```
 
-Resolve guide paths from `.siso/portable/`. For example, open
-`.siso/portable/skills/correct/SKILL.md` for the project's version of `correct`.
-Keep the same installation root and Kit targets on updates.
-
-If you want all twenty-one portable skills in Codex's catalog, use `.agents/` in place
-of `.siso/portable/` on a fresh project. Check for personal names that overlap
-first. Our offline Codex 0.177.1 test listed both copies, including skills marked
-opt-in. Use explicit paths when a name occurs twice. The hub links
-to the ten packets in either layout.
+Resolve guides from `.siso/portable/` (e.g. `.siso/portable/skills/correct/SKILL.md`).
+On a standalone project without `siso-kit`, `--install-dir .agents` puts all twenty-one
+skills in Codex's catalog; check for personal-name overlap first.
 
 ## Where to start
 

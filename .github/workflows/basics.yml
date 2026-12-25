@@ -2,6 +2,8 @@
 # The check lives in siso-os/siso-ecosystem (packages/ci/README.md there); nothing is copied here.
 name: basics
 on:
+  push:
+    branches: [main]
   pull_request:
   merge_group:
 permissions:
