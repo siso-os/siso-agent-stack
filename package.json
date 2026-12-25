@@ -8,6 +8,7 @@
     "node": ">=22.18"
   },
   "bin": {
+    "siso-adopt": "bin/siso-adopt.ts",
     "siso-showcase": "bin/siso-showcase.ts",
     "siso-install": "bin/siso-install.ts",
     "siso-cockpit": "bin/siso-cockpit.ts",
