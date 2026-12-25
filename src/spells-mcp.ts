@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ROOT } from './brand.ts'
 import { scanText } from './bullshit-detector.ts'
-import { composePrompt, loadPromptsCatalog, type Effort } from './prompt-os.ts'
+import { composePrompt, loadPromptsCatalog, recordUsage, type Effort } from './prompt-os.ts'
 import { KEBAB_RE, isObj, verifySpell } from './spell-core.ts'
 import { executeEntrypoint, type SpellEntrypoint } from './spell-entrypoint.ts'
 import { ObservationError, WAKES_LOG_REL, emitEvidenceEcho, evaluateStewardWake } from './spell-observe.ts'
@@ -80,7 +80,7 @@ export function spellExec(a: Record<string, unknown>, deps: Deps = {}): unknown 
     const missions = id !== 'auto' && id !== 'mashup' && !baseMissions.includes(id) ? [id, ...baseMissions] : baseMissions
     const effort = args.effort === 'low' || args.effort === 'medium' || args.effort === 'high' ? (args.effort as Effort) : undefined
     try {
-      return composePrompt(catalog, {
+      const composed = composePrompt(catalog, {
         missions,
         bricks: strArr(args.bricks),
         dropBricks: strArr(args.dropBricks),
@@ -93,6 +93,18 @@ export function spellExec(a: Record<string, unknown>, deps: Deps = {}): unknown 
         withWorld: args.withWorld === true,
         env,
       })
+      if (env.SISO_PROMPTS_NO_LOG !== '1') {
+        try {
+          recordUsage({
+            missionIds: composed.sourceMissions,
+            brickIds: composed.bricks.map((b) => b.id),
+            repo: composed.repo,
+            channel: 'mcp',
+            charCount: composed.chars,
+          }, { stateDir: deps.stateDir ?? env.SISO_PROMPTS_STATE_DIR ?? state, env })
+        } catch { /* fail-open on read-only state dir */ }
+      }
+      return composed
     } catch (e) {
       throw new ToolError(`compose failed: ${(e as Error).message}`)
     }

@@ -1,14 +1,47 @@
 // src/prompt-os-hub.ts — Self-contained interactive Prompts OS Hub HTML renderer.
 import { HUB_BASE_CSS, HUB_CLIENT_SCRIPT, STANDALONE_THEME_CSS } from './prompt-os-hub-assets.ts'
-import type { LeaderboardRow, PromptsCatalog } from './prompt-os.ts'
+import type { LeaderboardRow, PromptUsageReport, PromptsCatalog } from './prompt-os.ts'
 
 export interface HubRenderOptions {
   readonly embedded?: boolean
   readonly title?: string
+  readonly usage?: PromptUsageReport
 }
 
 const esc = (s: string): string =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+
+function fallbackUsage(catalog: PromptsCatalog, leaderboard: { missions: LeaderboardRow[]; totalReceipts: number }): PromptUsageReport {
+  const lbById = new Map(leaderboard.missions.map((r) => [r.id, r]))
+  const missions = catalog.missions.map((m) => {
+    const r = lbById.get(m.id)
+    const runs = r?.runs ?? 0
+    return {
+      id: m.id, title: m.title, domain: m.domain, source: m.source,
+      invocations: 0, cliInvocations: 0, mcpInvocations: 0, historyMentions: 0,
+      runs, wins: r?.wins ?? 0, winRate: r?.winRate ?? 0, prsMerged: r?.prsMerged ?? 0,
+      baselineRuns: r?.baselineRuns ?? 0, status: r?.status ?? 'untested', spawned: runs > 0,
+      latestDelta: r?.latestDelta ?? null, lastUsedAt: null,
+    }
+  })
+  const spawned = missions.filter((m) => m.spawned).length
+  const totalPrs = missions.reduce((s, m) => s + m.prsMerged, 0)
+  const totalWins = missions.reduce((s, m) => s + m.wins, 0)
+  return {
+    schema: 'siso.prompt-usage-report/1', totalInvocations: 0, totalCharsComposed: 0,
+    byChannel: { cli: 0, mcp: 0 }, byMission: [], byBrick: [], byRepo: [], history: null,
+    coverage: {
+      totalMissions: catalog.missions.length, spawnedMissions: spawned, unspawnedMissions: catalog.missions.length - spawned,
+      provenMissions: missions.filter((m) => m.status === 'proven').length,
+      measuredMissions: missions.filter((m) => m.status === 'measured').length,
+      untestedMissions: missions.filter((m) => m.status === 'untested').length,
+      coverageLabel: `${spawned} of ${catalog.missions.length} missions`,
+      totalReceipts: leaderboard.totalReceipts, totalPrsShipped: totalPrs,
+      overallWinRate: leaderboard.totalReceipts ? +(totalWins / leaderboard.totalReceipts).toFixed(3) : 0,
+    },
+    missions, untestedMissionIds: missions.filter((m) => m.status === 'untested').map((m) => m.id), recent: [],
+  }
+}
 
 export function renderPromptsHubHtml(
   catalog: PromptsCatalog,
@@ -17,12 +50,15 @@ export function renderPromptsHubHtml(
 ): string {
   const embedded = Boolean(opts.embedded)
   const title = opts.title ?? 'SISO Prompts OS — Composable Super-Prompt Hub'
+  const usage = opts.usage ?? fallbackUsage(catalog, leaderboard)
+  const cov = usage.coverage
   const payload = JSON.stringify({
     domains: catalog.domains,
     missions: catalog.missions,
     bricks: catalog.bricks,
     leaderboard: leaderboard.missions,
     totalReceipts: leaderboard.totalReceipts,
+    usage,
   }).replaceAll('</script>', '<\\/script>')
 
   return `<!doctype html>
@@ -40,34 +76,54 @@ ${HUB_BASE_CSS}
 <div class="wrap">
   <div class="stats">
     <div class="stat">
-      <div class="stat-k">Super-Missions</div>
-      <div class="stat-v" id="st-missions">${catalog.missions.length}</div>
-      <div class="stat-sub">10 Theo + 6 SISO</div>
+      <div class="stat-k">Mission Coverage</div>
+      <div class="stat-v" id="st-coverage">${cov.spawnedMissions}/${cov.totalMissions}</div>
+      <div class="stat-sub">${cov.provenMissions} proven · ${cov.measuredMissions} measured · ${cov.untestedMissions} untested</div>
     </div>
     <div class="stat">
-      <div class="stat-k">Composable Bricks</div>
-      <div class="stat-v" id="st-bricks">${catalog.bricks.length}</div>
-      <div class="stat-sub">5 orthogonal slots</div>
+      <div class="stat-k">Live Invocations</div>
+      <div class="stat-v" id="st-invocations">${usage.totalInvocations}</div>
+      <div class="stat-sub">CLI ${usage.byChannel.cli} · MCP ${usage.byChannel.mcp}</div>
     </div>
     <div class="stat">
-      <div class="stat-k">Domains</div>
-      <div class="stat-v" id="st-domains">${catalog.domains.length}</div>
-      <div class="stat-sub">perf · ci · evals · ui</div>
+      <div class="stat-k">Shipped PRs</div>
+      <div class="stat-v" id="st-prs">${cov.totalPrsShipped}</div>
+      <div class="stat-sub">${cov.totalReceipts} receipts · ${Math.round(cov.overallWinRate * 100)}% win</div>
     </div>
     <div class="stat">
-      <div class="stat-k">Run Receipts</div>
-      <div class="stat-v" id="st-receipts">${leaderboard.totalReceipts}</div>
-      <div class="stat-sub">ablation ratchet</div>
+      <div class="stat-k">Catalog Size</div>
+      <div class="stat-v" id="st-missions">${catalog.missions.length} / ${catalog.bricks.length}</div>
+      <div class="stat-sub">missions / bricks · ${catalog.domains.length} domains</div>
     </div>
   </div>
 
   <div class="tabs" role="tablist">
-    <button class="tab active" data-tab="missions" type="button">1. Super-Missions (${catalog.missions.length})</button>
-    <button class="tab" data-tab="composer" id="tab-composer" type="button">2. Live Mashup Composer</button>
-    <button class="tab" data-tab="leaderboard" type="button">3. Proof Leaderboard (${leaderboard.totalReceipts})</button>
+    <button class="tab active" data-tab="usage" type="button">1. Live Usage &amp; Mission Proof (${cov.spawnedMissions}/${cov.totalMissions})</button>
+    <button class="tab" data-tab="missions" type="button">2. Super-Missions (${catalog.missions.length})</button>
+    <button class="tab" data-tab="composer" id="tab-composer" type="button">3. Live Mashup Composer</button>
+    <button class="tab" data-tab="leaderboard" type="button">4. Proof Leaderboard (${leaderboard.totalReceipts})</button>
   </div>
 
-  <div class="panel" id="view-missions">
+  <div class="panel" id="view-usage">
+    <div class="panel-head">
+      <h2 class="panel-title">Live Usage &amp; Mission Proof (${esc(cov.coverageLabel)} spawned)</h2>
+      <span class="muted">Live CLI/MCP log: <code>siso-prompt usage --json</code></span>
+    </div>
+    <div class="cov-bar"><div class="cov-fill" id="cov-fill" style="width:${Math.round((cov.spawnedMissions / Math.max(1, cov.totalMissions)) * 100)}%"></div></div>
+    <div class="split-2">
+      <div class="subcard"><div class="slot-label">Channels &amp; Top Repos</div><div id="usage-repos" class="pills"></div></div>
+      <div class="subcard"><div class="slot-label">Top Composed Bricks</div><div id="usage-bricks" class="pills"></div></div>
+    </div>
+    <div id="usage-history" class="muted"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Mission</th><th>Tier</th><th>Invocations</th><th>History</th><th>Runs / Win</th><th>PRs</th><th>Latest Proof Delta</th></tr></thead>
+        <tbody id="usage-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel hidden" id="view-missions">
     <div class="panel-head">
       <h2 class="panel-title">Domain Super-Missions (click 1 or mash multiple)</h2>
       <div class="toolbar">

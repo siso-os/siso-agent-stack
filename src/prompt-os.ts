@@ -14,6 +14,7 @@ import {
 
 export * from './prompt-os-types.ts'
 export * from './prompt-os-receipts.ts'
+export * from './prompt-os-usage.ts'
 
 const ROLE_LABELS: Record<BrickRole, string> = {
   objective: 'Objective',

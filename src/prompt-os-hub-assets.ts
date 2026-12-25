@@ -64,7 +64,12 @@ body { margin: 0; font-family: var(--font-sans, sans-serif); color: var(--foregr
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
 th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); }
-td.mono { font-family: var(--font-mono, monospace); font-size: 11.5px; }`
+td.mono { font-family: var(--font-mono, monospace); font-size: 11.5px; }
+.cov-bar { height: 8px; border-radius: 999px; background: var(--secondary); border: 1px solid var(--border); overflow: hidden; }
+.cov-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--success)); }
+.split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 640px) { .split-2 { grid-template-columns: 1fr; } }
+.subcard { background: var(--muted); border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 10px; display: flex; flex-direction: column; gap: 6px; }`
 
 export const HUB_CLIENT_SCRIPT = `
 const ROLES = [
@@ -72,6 +77,7 @@ const ROLES = [
   ['gate', 'Verification & Falsifier Gate'], ['contract', 'Output & Autonomy Contract'],
 ];
 const BT = String.fromCharCode(96);
+const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const brickMap = new Map(DATA.bricks.map(b => [b.id, b]));
 const missionMap = new Map(DATA.missions.map(m => [m.id, m]));
 const lbMap = new Map(DATA.leaderboard.map(r => [r.id, r]));
@@ -160,7 +166,28 @@ function renderComposed() {
   if (goal) cli.push('--goal "' + goal.replaceAll('"', '\\\\"') + '"');
   document.getElementById('in-cli').value = cli.join(' ');
   document.getElementById('sel-summary').textContent = mids.length + ' mission(s) · ' + bids.length + ' bricks armed';
-  document.getElementById('tab-composer').textContent = '2. Live Mashup Composer (' + bids.length + ' bricks)';
+  document.getElementById('tab-composer').textContent = '3. Live Mashup Composer (' + bids.length + ' bricks)';
+}
+function renderUsage() {
+  const u = DATA.usage; if (!u) return;
+  const rEl = document.getElementById('usage-repos'); rEl.innerHTML = '';
+  const ch = [['CLI', u.byChannel.cli], ['MCP', u.byChannel.mcp], ...u.byRepo.slice(0, 5).map(r => [r.repo, r.count])];
+  ch.forEach(([k, v]) => { const s = document.createElement('span'); s.className = 'badge'; s.textContent = k + ': ' + v; rEl.appendChild(s); });
+  const bEl = document.getElementById('usage-bricks'); bEl.innerHTML = '';
+  const bricks = u.byBrick.slice(0, 6);
+  if (!bricks.length) bEl.innerHTML = '<span class="muted">No compose invocations logged yet.</span>';
+  else bricks.forEach(b => { const s = document.createElement('span'); s.className = 'btag'; s.textContent = b.id + ' ×' + b.count; bEl.appendChild(s); });
+  const hEl = document.getElementById('usage-history');
+  hEl.textContent = u.history ? 'History scan: ' + u.history.transcriptMatches + ' / ' + u.history.filesScanned + ' transcripts matched (prompts-os=' + u.history.bySignal.promptsOs + ', siso-prompt=' + u.history.bySignal.sisoPrompt + ', spell_exec=' + u.history.bySignal.spellExecCompose + ')' : '';
+  const body = document.getElementById('usage-body'); body.innerHTML = '';
+  for (const m of u.missions) {
+    const tr = document.createElement('tr');
+    const st = m.status !== 'untested' ? m.status : (m.spawned ? 'measured' : '');
+    const invTxt = m.invocations ? (m.invocations + ' (' + m.cliInvocations + 'c/' + m.mcpInvocations + 'm)') : '0';
+    const runTxt = m.runs ? (m.runs + ' · ' + Math.round(m.winRate * 100) + '%') : '—';
+    tr.innerHTML = '<td><strong>' + esc(m.title) + '</strong><div class="muted">' + esc(m.id) + '</div></td><td><span class="badge ' + st + '">' + esc(m.status) + '</span></td><td class="mono">' + invTxt + '</td><td class="mono">' + m.historyMentions + '</td><td class="mono">' + runTxt + '</td><td class="mono">' + m.prsMerged + '</td><td class="mono">' + esc(m.latestDelta || '—') + '</td>';
+    body.appendChild(tr);
+  }
 }
 function renderLeaderboard() {
   const el = document.getElementById('lb-body'); el.innerHTML = '';
@@ -171,7 +198,7 @@ function renderLeaderboard() {
   }
 }
 function setTab(name) {
-  ['missions', 'composer', 'leaderboard'].forEach(t => document.getElementById('view-' + t).classList.toggle('hidden', t !== name));
+  ['usage', 'missions', 'composer', 'leaderboard'].forEach(t => document.getElementById('view-' + t).classList.toggle('hidden', t !== name));
   document.querySelectorAll('.tab').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === name));
 }
 document.querySelectorAll('.tab').forEach(btn => { btn.onclick = () => setTab(btn.dataset.tab); });
@@ -179,4 +206,4 @@ document.getElementById('btn-go-compose').onclick = () => setTab('composer');
 ['in-repo', 'in-goal', 'in-walls'].forEach(id => document.getElementById(id).addEventListener('input', renderComposed));
 document.getElementById('btn-reset').onclick = () => { selectedMissions = new Set(['theo-10wh-runtime-perf']); extraBricks.clear(); droppedBricks.clear(); renderMissions(); renderBrickSlots(); renderComposed(); };
 document.getElementById('btn-copy').onclick = async () => { try { await navigator.clipboard.writeText(document.getElementById('composed-out').textContent); document.getElementById('btn-copy').textContent = 'Copied'; setTimeout(() => { document.getElementById('btn-copy').textContent = 'Copy Super-Prompt'; }, 1200); } catch {} };
-renderDomainPills(); renderMissions(); renderBrickSlots(); renderComposed(); renderLeaderboard();`
+renderDomainPills(); renderMissions(); renderBrickSlots(); renderComposed(); renderUsage(); renderLeaderboard();`
