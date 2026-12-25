@@ -124,19 +124,24 @@ test('siso-prompt usage and hub merge invocations, history scan, and receipts in
     outcome: 'win', prsMerged: 1, metricBefore: '400ms', metricAfter: '90ms', delta: '-77% p95', baselineCompared: false,
   }, { stateDir })
 
+  // Mission totals track the live catalog so adding missions never breaks this test.
+  const totalMissions = catalog.missions.length
+  assert.ok(totalMissions >= 28)
+  const coverageLabel = `3 of ${totalMissions} missions`
+
   // Direct API check
   const rep = buildUsageReport(catalog, readUsage({ stateDir }), readReceipts({ stateDir }), { historyDir: histDir })
   assert.equal(rep.schema, USAGE_REPORT_SCHEMA)
   assert.equal(rep.totalInvocations, 2)
   assert.deepEqual(rep.byChannel, { cli: 1, mcp: 1 })
-  assert.equal(rep.coverage.totalMissions, 16)
+  assert.equal(rep.coverage.totalMissions, totalMissions)
   assert.equal(rep.coverage.spawnedMissions, 3) // ci-speed-wins (inv+rec), cost-and-app-perf (rec), kill-useless-tests (hist)
   assert.equal(rep.coverage.provenMissions, 1)
   assert.equal(rep.coverage.measuredMissions, 1)
-  assert.equal(rep.coverage.untestedMissions, 14)
+  assert.equal(rep.coverage.untestedMissions, totalMissions - 2)
   assert.equal(rep.coverage.totalPrsShipped, 3)
   assert.equal(rep.coverage.overallWinRate, 1)
-  assert.equal(rep.coverage.coverageLabel, '3 of 16 missions')
+  assert.equal(rep.coverage.coverageLabel, coverageLabel)
   assert.equal(rep.missions[0].id, 'theo-ci-speed-wins')
   assert.equal(rep.missions[0].status, 'proven')
 
@@ -144,12 +149,12 @@ test('siso-prompt usage and hub merge invocations, history scan, and receipts in
   const uJsonRes = runCli(['usage', '--state-dir', stateDir, '--history-dir', histDir, '--json'])
   assert.equal(uJsonRes.status, 0, uJsonRes.stderr)
   const uJson = JSON.parse(uJsonRes.stdout)
-  assert.equal(uJson.coverage.coverageLabel, '3 of 16 missions')
+  assert.equal(uJson.coverage.coverageLabel, coverageLabel)
   assert.equal(uJson.history.transcriptMatches, 1)
 
   const uTxtRes = runCli(['usage', '--state-dir', stateDir, '--history-dir', histDir])
   assert.equal(uTxtRes.status, 0, uTxtRes.stderr)
-  assert.match(uTxtRes.stdout, /3 of 16 missions/)
+  assert.ok(uTxtRes.stdout.includes(coverageLabel), uTxtRes.stdout)
   assert.match(uTxtRes.stdout, /prs=3/)
 
   // CLI hub embeds Live Usage & Mission Proof tab with live numbers
@@ -157,7 +162,7 @@ test('siso-prompt usage and hub merge invocations, history scan, and receipts in
   assert.equal(hubRes.status, 0, hubRes.stderr)
   const html = readFileSync(hubPath, 'utf8')
   assert.match(html, /Live Usage &amp; Mission Proof/)
-  assert.match(html, /3 of 16 missions spawned/)
+  assert.ok(html.includes(`${coverageLabel} spawned`))
   assert.match(html, /CLI 1 · MCP 1/)
   assert.match(html, /-62% CI wall/)
 })
