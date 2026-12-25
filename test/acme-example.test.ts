@@ -10,7 +10,7 @@ import { validateBrief } from '../showcase/render-deck.ts'
 import { SAMPLES, cleanupTmp, creatorListFile, mkTmp } from './helpers.ts'
 
 after(cleanupTmp)
-const BIN = join(ROOT, 'bin/cyto-showcase.ts')
+const BIN = join(import.meta.dirname, '../bin/cyto-showcase.ts')
 const BRIEF = join(ROOT, 'examples/acme-v3-brief.json')
 const brief = JSON.parse(readFileSync(BRIEF, 'utf8'))
 const run = (...args: string[]) => spawnSync(process.execPath, [BIN, ...args],

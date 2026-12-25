@@ -58,7 +58,7 @@ function stripCmd(groups: HookGroup[], cmd: string): { next: HookGroup[]; remove
   return { next, removed }
 }
 
-export function editHookConfig(
+function editHookConfig(
   doc: Record<string, unknown>,
   remove: boolean,
   target: 'claude' | 'codex' = 'claude',
@@ -101,7 +101,7 @@ export function editHookConfig(
   return { changed, next: clone }
 }
 
-export function discoverHookTargets(homeDir: string = homedir()): string[] {
+function discoverHookTargets(homeDir: string = homedir()): string[] {
   const out = new Set<string>()
   for (const rel of ['.claude/settings.json', '.claude-siso/settings.json', '.codex/hooks.json']) {
     const p = join(homeDir, rel)

@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ROOT } from '../src/brand.ts'
 import { exitFor, runCheck } from '../src/check.ts'
-import { apply, checkTarget, plan, receiptName, type Mode } from '../src/install.ts'
+import { apply, checkTarget, plan, receiptName } from '../src/install.ts'
 import { loadCreatorHashes, type CreatorHashes } from '../src/leak.ts'
 import { asRecord, parseJson, stringOr } from '../src/parse-json.ts'
 
@@ -47,7 +47,7 @@ export function main(argv: string[]): number {
 
     const dest = resolve(target as string)
     checkTarget(root, dest)
-    const actions = plan(root, dest, mode as Mode, force)
+    const actions = plan(root, dest, mode, force)
     for (const x of actions) console.log(`${x.kind.padEnd(9)} ${x.rel}${x.why ? ` (${x.why})` : ''}`)
     const bad = actions.filter((x) => x.kind === 'conflict' || x.kind === 'blocked')
     if (bad.length) {
@@ -57,7 +57,7 @@ export function main(argv: string[]): number {
     }
     if (dry) { console.log(`dry run: ${actions.length} file(s) planned, nothing written`); return 0 }
     const version = stringOr(asRecord(parseJson(readFileSync(join(root, 'package.json'), 'utf8')))['version'], '0.0.0')
-    const receipt = apply(dest, mode as Mode, version, actions)
+    const receipt = apply(dest, mode, version, actions)
     console.log(`installed ${receipt.files.length} file(s) (${mode}); receipt: ${receiptName(dest)}`)
     return 0
   } catch (e) {

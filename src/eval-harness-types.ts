@@ -8,12 +8,12 @@ import { scanForLeaks } from './leak.ts'
 import { loadPromptsCatalog } from './prompt-os-types.ts'
 import { asRecord, parseJson } from './parse-json.ts'
 
-export const EVAL_SUITE_SCHEMA = 'siso.eval-suite/1'
+const EVAL_SUITE_SCHEMA = 'siso.eval-suite/1'
 export const EVAL_RUN_SCHEMA = 'siso.eval-run/1'
 export const EVAL_ABLATION_SCHEMA = 'siso.eval-ablation/1'
 
 // Matches words banned in candidate-visible prompts/sandboxes by the blinded-eval protocol.
-export const BLIND_LEAK_RE =
+const BLIND_LEAK_RE =
   /\b(eval|judge|experiment|rubric|score|compare|benchmark|candidate|arena|variant|control|baseline|trial|blind)\b/i
 
 export type AblationArm = 'bare' | 'composed' | 'budgeted'
@@ -137,7 +137,7 @@ export function loadEvalSuite(root: string = ROOT): EvalSuiteCatalog {
   return { root, fixtures, byId }
 }
 
-export function scanBlindedLeaks(fixture: EvalFixture): string[] {
+function scanBlindedLeaks(fixture: EvalFixture): string[] {
   const hits: string[] = []
   const check = (where: string, text: string) => {
     const m = text.match(BLIND_LEAK_RE)

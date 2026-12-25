@@ -30,7 +30,7 @@ export const shellQuote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
 
 export function runGit(repoDir: string, args: string[]): { ok: boolean; stdout: string; stderr: string } {
   const r = spawnSync('git', ['-C', repoDir, ...args], { encoding: 'utf8' })
-  return { ok: r.status === 0, stdout: String(r.stdout ?? '').trim(), stderr: String(r.stderr ?? '').trim() }
+  return { ok: r.status === 0, stdout: (r.stdout ?? '').trim(), stderr: (r.stderr ?? '').trim() }
 }
 
 /** Measure repo-wide size, max file size, boot-file bytes, and skill/spell line counts against 80%/95% thresholds. */

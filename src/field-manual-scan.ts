@@ -34,7 +34,7 @@ const PG_BIN_DIRS = [
   '/usr/lib/postgresql/17/bin',
 ] as const
 
-export function tildePath(abs: string, home: string): string {
+function tildePath(abs: string, home: string): string {
   const normHome = home.endsWith('/') ? home.slice(0, -1) : home
   if (abs === normHome) return '~'
   if (abs.startsWith(`${normHome}/`)) return `~/${abs.slice(normHome.length + 1)}`
@@ -113,7 +113,7 @@ function listLocalSisoBins(home: string): string[] {
 function detectDiskFreeGiB(targetDir: string): number | null {
   try {
     const st = statfsSync(existsSync(targetDir) ? targetDir : '/')
-    return Number(((Number(st.bavail) * Number(st.bsize)) / (1024 ** 3)).toFixed(1))
+    return Number(((st.bavail * st.bsize) / (1024 ** 3)).toFixed(1))
   } catch {
     return null
   }

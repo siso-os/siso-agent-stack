@@ -12,10 +12,10 @@ import { cleanupTmp, mkTmp } from './helpers.ts'
 after(cleanupTmp)
 
 function runCli(args: string[]) {
-  const res = spawnSync(process.execPath, [join(ROOT, 'bin', 'siso-bin-sync.ts'), ...args], {
+  const res = spawnSync(process.execPath, [join(import.meta.dirname, '../bin', 'siso-bin-sync.ts'), ...args], {
     cwd: ROOT, env: scrubbedEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000,
   })
-  return { status: res.status ?? 1, stdout: String(res.stdout ?? ''), stderr: String(res.stderr ?? '') }
+  return { status: res.status ?? 1, stdout: res.stdout ?? '', stderr: res.stderr ?? '' }
 }
 
 test('siso-bin-sync --dry-run plans without mutating disk, --apply creates executable shims, and re-run is idempotent', () => {

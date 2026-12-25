@@ -7,8 +7,8 @@ import { KEBAB_RE } from './forge/forge-abi.ts'
 import { scanForLeaks } from './leak.ts'
 import { asRecord, parseJson } from './parse-json.ts'
 
-export const BRICKS_SCHEMA = 'siso.prompt-bricks/1'
-export const MISSIONS_SCHEMA = 'siso.prompt-missions/1'
+const BRICKS_SCHEMA = 'siso.prompt-bricks/1'
+const MISSIONS_SCHEMA = 'siso.prompt-missions/1'
 export const COMPOSE_SCHEMA = 'siso.prompt-compose/1'
 export const RECEIPT_SCHEMA = 'siso.prompt-receipt/1'
 
@@ -105,7 +105,7 @@ export function verifyPromptsCatalogWith(
     if (!KEBAB_RE.test(b.id)) findings.push({ code: 'BAD_ID', where: `brick:${b.id}`, msg: 'id must be kebab-case' })
     if (seenBricks.has(b.id)) findings.push({ code: 'DUPLICATE_ID', where: `brick:${b.id}`, msg: 'duplicate brick id' })
     seenBricks.add(b.id)
-    if (!BRICK_SLOTS.includes(b.role)) findings.push({ code: 'BAD_ROLE', where: `brick:${b.id}`, msg: `invalid role ${String(b.role)}` })
+    if (!BRICK_SLOTS.includes(b.role)) findings.push({ code: 'BAD_ROLE', where: `brick:${b.id}`, msg: `invalid role ${b.role}` })
     if (!b.domains.length) findings.push({ code: 'NO_DOMAIN', where: `brick:${b.id}`, msg: 'brick needs at least one domain' })
     if (b.instruction.length > 420) findings.push({ code: 'PROMPT_TAX', where: `brick:${b.id}`, msg: `instruction ${b.instruction.length} chars > 420 cap` })
     for (const bs of scanText(`${b.title}\n\n${b.summary}\n\n${b.instruction}`, `brick:${b.id}`)) {

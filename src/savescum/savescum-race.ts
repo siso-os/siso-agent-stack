@@ -49,7 +49,7 @@ function gitSync(cwd: string, args: readonly string[], input?: string): { ok: bo
     return { ok: true, stdout, stderr: '', status: 0 }
   } catch (err: unknown) {
     const e = err as { status?: number; stdout?: string; stderr?: string; message?: string }
-    return { ok: false, stdout: String(e.stdout ?? ''), stderr: String(e.stderr ?? e.message ?? ''), status: e.status ?? 1 }
+    return { ok: false, stdout: e.stdout ?? '', stderr: e.stderr ?? e.message ?? '', status: e.status ?? 1 }
   }
 }
 
@@ -170,7 +170,7 @@ export async function runSavescumRace(opts: SavescumOptions): Promise<SavescumRe
       } catch (err: unknown) {
         const e = err as { code?: number | string; stderr?: string }
         exitCode = typeof e.code === 'number' ? e.code : 1
-        verifyErr = String(e.stderr ?? '').trim().slice(0, 200) || `exit ${exitCode}`
+        verifyErr = (e.stderr ?? '').trim().slice(0, 200) || `exit ${exitCode}`
       }
       const verifyMs = Number((performance.now() - vt0).toFixed(3))
       if (exitCode !== 0) return { id: cand.id, passed: false, exitCode, forkMs, applyMs, verifyMs, commitSha: null,

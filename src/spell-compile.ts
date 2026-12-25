@@ -16,7 +16,7 @@ const isLink = (p: string) => { try { return lstatSync(p).isSymbolicLink() } cat
 /** A relative symlink resolves against the REAL directory holding it, so a symlinked runtime folder needs its realpath as the base. */
 const realBase = (dir: string) => { try { return isLink(dir) ? realpathSync(dir) : dir } catch { return dir } }
 
-export function buildLock(source: string, ids: string[], targets: TargetName[], book: Spellbook): Obj {
+function buildLock(source: string, ids: string[], targets: TargetName[], book: Spellbook): Obj {
   return {
     schema: LOCK_SCHEMA,
     spellbook: book.id,

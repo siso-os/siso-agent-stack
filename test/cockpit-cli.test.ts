@@ -10,7 +10,7 @@ import { RENDERED_NAMES } from '../src/cockpit.ts'
 import { mkTmp } from './helpers.ts'
 
 const ROLES_TEXT = readFileSync(join(ROOT, 'examples/acme-roles.json'), 'utf8')
-const BIN = join(ROOT, 'bin/cyto-cockpit.ts')
+const BIN = join(import.meta.dirname, '../bin/cyto-cockpit.ts')
 const run = (...args: string[]) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8' })
 
 // ---- CLI ----

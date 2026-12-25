@@ -7,12 +7,12 @@ import { listRepoFiles } from './familiar-membrane.ts'
 import type { FamiliarPolicy } from './familiar-policy.ts'
 import { measureHeadroom, runGit, shellQuote } from './familiar-preflight.ts'
 import { effortTenths, probeControlObjectives, probeGithubIssues, probeVerifyFailures, type ProbeExec, type RawCandidate } from './familiar-probes.ts'
-import { asRecord, parseJson, tryParseJson } from './parse-json.ts'
+import { asRecord, parseJson, stringOr, tryParseJson } from './parse-json.ts'
 import { reportError } from './report-error.ts'
 import { must } from './must.ts'
 
-export const PR_OUTCOMES_REL = '.familiar/pr-outcomes.jsonl'
-export const CUSTOM_OBJECTIVES_REL = '.familiar/objectives.json'
+const PR_OUTCOMES_REL = '.familiar/pr-outcomes.jsonl'
+const CUSTOM_OBJECTIVES_REL = '.familiar/objectives.json'
 
 export type PrOutcome = { ts: string; prUrl: string; category: string; dir: string; outcome: 'merged' | 'closed' }
 
@@ -61,7 +61,7 @@ export function loadPrOutcomes(repoDir: string): PrOutcome[] {
     const row = asRecord(tryParseJson(line))
     const { category, dir, outcome, prUrl } = row
     if (typeof category === 'string' && typeof dir === 'string' && (outcome === 'merged' || outcome === 'closed') && typeof prUrl === 'string') {
-      out.push({ ts: String(row['ts'] ?? ''), prUrl, category, dir, outcome })
+      out.push({ ts: stringOr(row['ts'], ''), prUrl, category, dir, outcome })
     }
   }
   return out

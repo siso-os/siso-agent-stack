@@ -7,8 +7,8 @@ import type { ObjectiveCandidate } from './familiar-radar.ts'
 import { asArray, asRecord, parseJson } from './parse-json.ts'
 import { reportError } from './report-error.ts'
 
-export const CONTROL_OBJECTIVES_REL = '.siso/control-objectives.json'
-export const BEADS_ISSUES_REL = '.beads/issues.jsonl'
+const CONTROL_OBJECTIVES_REL = '.siso/control-objectives.json'
+const BEADS_ISSUES_REL = '.beads/issues.jsonl'
 
 export type RawCandidate = Omit<ObjectiveCandidate, 'mergeProb' | 'emv'>
 export type ProbeExec = (bin: string, args: string[], cwd: string, timeoutMs: number) => { status: number; stdout: string; stderr: string }
@@ -20,7 +20,7 @@ const hasControlChars = (s: string) => /\p{Cc}/u.test(s)
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 const defaultExec: ProbeExec = (bin, args, cwd, timeoutMs) => {
   const r = spawnSync(bin, args, { cwd, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 })
-  return { status: r.status ?? (r.error ? 127 : 1), stdout: String(r.stdout ?? ''), stderr: String(r.stderr ?? '') }
+  return { status: r.status ?? (r.error ? 127 : 1), stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
 }
 
 /** Probe 1: Run repo policy verifyCmds ($0 LLM tokens) and surface concrete failing tests/typechecks/lints first. */

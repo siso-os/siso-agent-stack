@@ -5,7 +5,6 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ROOT } from '../src/brand.ts'
 import { detectLocalVerifiers, evaluateCiStall, isPassiveCiWait, runPreToolHook, type RunnerFetcher } from '../src/ci-stall-guard.ts'
 import { REFRESH_HOOK_CMD, STALL_BASH_IF, STALL_HOOK_CMD, STALL_HOOK_MATCHER, STALL_WATCH_MATCHER, syncStallHooks } from '../src/ci-stall-hooks.ts'
 import { DEFAULT_MANUAL_REL, refreshFieldManualIfStale, renderFieldManual } from '../src/field-manual.ts'
@@ -198,10 +197,10 @@ test('field-manual discovers ops/ci/local-verify.ts and --refresh-if-stale skips
 
 test('siso-ci-stall-guard CLI passes --schema and --self-test', () => {
   const env = { ...process.env, NODE_TEST_CONTEXT: undefined }
-  const sch = spawnSync(process.execPath, [join(ROOT, 'bin/siso-ci-stall-guard.ts'), '--schema'], { encoding: 'utf8', env })
+  const sch = spawnSync(process.execPath, [join(import.meta.dirname, '../bin/siso-ci-stall-guard.ts'), '--schema'], { encoding: 'utf8', env })
   assert.equal(sch.status, 0, sch.stderr)
   assert.equal(JSON.parse(sch.stdout).id, 'siso-ci-stall-guard')
-  const st = spawnSync(process.execPath, [join(ROOT, 'bin/siso-ci-stall-guard.ts'), '--self-test'], { encoding: 'utf8', env })
+  const st = spawnSync(process.execPath, [join(import.meta.dirname, '../bin/siso-ci-stall-guard.ts'), '--self-test'], { encoding: 'utf8', env })
   assert.equal(st.status, 0, st.stderr)
   assert.equal(JSON.parse(st.stdout).ok, true)
 })
@@ -213,7 +212,7 @@ test('hook command: every kind of CI wait gets past the early exit, and other co
     mkdirSync(cache, { recursive: true })
     writeFileSync(join(cache, 'acme__app.json'), JSON.stringify({ runners: [{ name: 'r1', status: 'offline', busy: false, labels: [] }] }))
     const hook = (tool_name: string, tool_input: Record<string, unknown>) => {
-      const r = spawnSync(process.execPath, [join(ROOT, 'bin/siso-ci-stall-guard.ts'), '--hook'], {
+      const r = spawnSync(process.execPath, [join(import.meta.dirname, '../bin/siso-ci-stall-guard.ts'), '--hook'], {
         encoding: 'utf8', input: JSON.stringify({ tool_name, tool_input, cwd: home }), env: { ...process.env, HOME: home, NODE_TEST_CONTEXT: undefined },
       })
       assert.equal(r.status, 0, r.stderr)

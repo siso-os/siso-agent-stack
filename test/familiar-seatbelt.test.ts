@@ -49,7 +49,8 @@ test('oracle tamper never passes: the platform fence blocks it or the hash tripw
   const opts = { scratchDir, allowHostFallback: true }
   const cheat = 'require("node:fs").writeFileSync("test/app.test.ts", "changed")'
   const run = (code: string) => execInMembrane(repo, snapshot, [process.execPath, '-e', code], opts)
-  if (process.platform === 'darwin') {
+  // A Mac without the pinned srt (packs/agent-stack in the engine, where nothing runs npm ci) is unfenced: the tripwire must catch it.
+  if (process.platform === 'darwin' && !noFenceReason().startsWith('srt not installed')) {
     for (const [name, code] of [
       ['oracle overwrite', cheat],
       ['git write', 'require("node:fs").writeFileSync(".git/probe", "changed")'],

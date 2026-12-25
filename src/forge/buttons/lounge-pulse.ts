@@ -7,6 +7,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { CAST_ABI_SCHEMA, checkUnsafeToken, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, EXIT_FAIL, EXIT_OK } from '../forge-abi.ts'
 import { isRecord, tryParseJson } from '../../parse-json.ts'
 
+/** A JSONL field as text: strings and numbers as written, anything else (a nested object, null) as nothing. */
+const text = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
+
 const META = {
   schema: CAST_ABI_SCHEMA, abi: CAST_ABI_SCHEMA, id: 'lounge-pulse', title: 'Zero-Cost Lounge + Spellbook + GQ Pulse',
   description: 'Single-call FTS5 search across Ideas Lounge SQLite, World Spellbook SQLite, and God Questions JSONL.',
@@ -45,8 +48,8 @@ function queryLounge(dbPath: string, topic: string, limit: number) {
     const stmt = db.prepare(
       `SELECT e.id, e.kind, e.domain, e.agent, e.status, e.title, e.created_at FROM entries_fts f JOIN entries e ON e.id = f.id
        WHERE entries_fts MATCH ? ORDER BY bm25(entries_fts) LIMIT ?`)
-    let rows = stmt.all(buildFtsQuery(topic, 'AND'), limit) as Record<string, unknown>[]
-    if (rows.length === 0 && topic.trim().includes(' ')) rows = stmt.all(buildFtsQuery(topic, 'OR'), limit) as Record<string, unknown>[]
+    let rows = stmt.all(buildFtsQuery(topic, 'AND'), limit)
+    if (rows.length === 0 && topic.trim().includes(' ')) rows = stmt.all(buildFtsQuery(topic, 'OR'), limit)
     return { available: true, hits: rows.map((r) => ({ ...r })) }
   } finally { db.close() }
 }
@@ -58,8 +61,8 @@ function querySpellbook(dbPath: string, topic: string, limit: number) {
     const stmt = db.prepare(
       `SELECT d.doc_id, d.kind, d.key, d.name, d.tier, d.rank FROM docs_fts f JOIN docs d ON d.doc_id = f.rowid
        WHERE docs_fts MATCH ? ORDER BY bm25(docs_fts) LIMIT ?`)
-    let rows = stmt.all(buildFtsQuery(topic, 'AND'), limit) as Record<string, unknown>[]
-    if (rows.length === 0 && topic.trim().includes(' ')) rows = stmt.all(buildFtsQuery(topic, 'OR'), limit) as Record<string, unknown>[]
+    let rows = stmt.all(buildFtsQuery(topic, 'AND'), limit)
+    if (rows.length === 0 && topic.trim().includes(' ')) rows = stmt.all(buildFtsQuery(topic, 'OR'), limit)
     return { available: true, hits: rows.map((r) => ({ ...r })) }
   } finally { db.close() }
 }
@@ -78,8 +81,7 @@ function queryGqAtlas(jsonlPath: string, topic: string, limit: number) {
     // A malformed line parses to undefined and is skipped.
     const obj = tryParseJson(line)
     if (!isRecord(obj)) continue
-    const id = String(obj['id'] ?? ''), frontier = String(obj['frontier'] ?? ''), question = String(obj['question'] ?? ''),
-      cheat_code = String(obj['cheat_code'] ?? '')
+    const id = text(obj['id']), frontier = text(obj['frontier']), question = text(obj['question']), cheat_code = text(obj['cheat_code'])
     for (const r of res) if (r.test(`${id} ${frontier} ${cheat_code}`)) score += 2
     scored.push({ score, id, frontier, question: question.slice(0, 180), cheat_code: cheat_code.slice(0, 140) })
   }

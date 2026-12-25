@@ -41,7 +41,7 @@ export function validateFamiliarPolicy(raw: unknown): { ok: boolean; errors: str
     const j = raw['lanes']['judge']
     for (const [who, obj] of [['lanes.author', a], ['lanes.judge', j]] as const) {
       for (const k of ['instanceId', 'model', 'vendor'] as const) {
-        if (typeof obj[k] !== 'string' || !(obj[k] as string).trim()) errors.push(`${who}.${k} must be non-empty`)
+        if (typeof obj[k] !== 'string' || !obj[k].trim()) errors.push(`${who}.${k} must be non-empty`)
       }
       if (typeof obj['vendor'] === 'string' && typeof obj['model'] === 'string') {
         const declared = vendorFamily(obj['vendor'])

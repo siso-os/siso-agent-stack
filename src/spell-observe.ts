@@ -71,9 +71,10 @@ export function emitEvidenceEcho(
   if (!KEBAB_RE.test(input.id)) throw new ObservationError(`spell id "${input.id}" must be kebab-case`)
   const proof = extractEvidencePointer(input)
   if (!proof) throw new ObservationError('evidence-only echo requires valid trace_sha, exitCode (1..255), correctionSha256, or non-zero metricDelta')
+  const severity: 'scar' | 'normal' = input.severity === 'scar' ? 'scar' : 'normal'
   const row = {
     id: input.id,
-    severity: (input.severity === 'scar' ? 'scar' : 'normal') as 'scar' | 'normal',
+    severity,
     ...proof,
     ts: (input.now ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z'),
   }
@@ -134,8 +135,8 @@ export function coalesceObservations(logPath: string): { batches: Batch[]; skipp
     const o = parsed as Partial<Observation>
     const spellId = typeof o.spellId === 'string' ? o.spellId : typeof o.id === 'string' ? o.id : ''
     let kind: Observation['kind'] | undefined
-    if (typeof o.kind === 'string' && OBSERVATION_KINDS.includes(o.kind as Observation['kind'])) {
-      kind = o.kind as Observation['kind']
+    if (typeof o.kind === 'string' && OBSERVATION_KINDS.includes(o.kind)) {
+      kind = o.kind
     } else if (extractEvidencePointer(o) !== null) {
       kind = o.severity === 'scar' ? 'scar' : 'shortcut'
     }

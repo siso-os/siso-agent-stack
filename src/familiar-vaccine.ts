@@ -3,19 +3,8 @@ import { scanText } from './bullshit-detector.ts'
 import { assertCrossVendor } from './familiar-policy.ts'
 import { scanForLeaks } from './leak.ts'
 
-export const SCAR_VACCINE_SCHEMA = 'siso.scar-vaccine/1'
+const SCAR_VACCINE_SCHEMA = 'siso.scar-vaccine/1'
 const ALLOWED_REGEX_FLAGS = /^[imsu]*$/
-
-export type ScarVaccine = {
-  schema: typeof SCAR_VACCINE_SCHEMA
-  id: string
-  invariant: string
-  pattern: string
-  flags?: string
-  brokenFixture: string
-  fixedFixture: string
-  scopeGlobs?: string[]
-}
 
 /** Verify a ScarVaccine: catches brokenFixture, leaves fixedFixture clean, uses stateless flags, zero leaks. */
 export function verifyScarVaccine(raw: unknown): { ok: boolean; brokenCaught: boolean; fixedClean: boolean; errors: string[] } {

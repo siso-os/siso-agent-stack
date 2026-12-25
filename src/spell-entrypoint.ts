@@ -84,7 +84,7 @@ function buildArgv(ep: SpellEntrypoint, args: Record<string, unknown>): string[]
       if (typeof v === 'boolean') { if (v) argv.push(flag) }
       else if (Array.isArray(v)) { for (const x of v) argv.push(flag, String(x)) }
       else if (typeof v === 'object') argv.push(flag, JSON.stringify(v))
-      else argv.push(flag, String(v))
+      else argv.push(flag, typeof v === 'string' ? v : JSON.stringify(v) ?? '')
     }
     if (Array.isArray(args['cmd']) && args['cmd'].length > 0) {
       argv.push('--', ...args['cmd'].map(String))
@@ -143,8 +143,8 @@ export function executeEntrypoint(
   const wallMs = Number((performance.now() - t0).toFixed(3))
   if (res.error) throw new Error(`entrypoint execution failed: ${res.error.message}`)
   const exitCode = res.status ?? 1
-  const rawOut = String(res.stdout ?? '').trim()
-  const stderr = String(res.stderr ?? '').trim()
+  const rawOut = (res.stdout ?? '').trim()
+  const stderr = (res.stderr ?? '').trim()
   let parsed: unknown = rawOut
   const json = rawOut ? tryParseJson(rawOut) : undefined
   if (json !== undefined) parsed = json

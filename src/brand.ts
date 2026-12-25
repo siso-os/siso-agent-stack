@@ -70,7 +70,7 @@ function checkPalette(where: string, p: unknown, errors: string[]) {
     if (typeof c !== 'string' || !HEX.test(c)) errors.push(`${where}.${k}: must be lowercase #rrggbb`)
     else if (PURE.has(c)) errors.push(`${where}.${k}: pure ${c} is banned; tint it toward the brand hue`)
   }
-  const ok = PALETTE_KEYS.every((k) => typeof p[k] === 'string' && HEX.test(p[k] as string))
+  const ok = PALETTE_KEYS.every((k) => typeof p[k] === 'string' && HEX.test(p[k]))
   if (!ok) return
   const pal = p as Palette
   const need: Array<[keyof Palette, keyof Palette, number]> = [
@@ -128,7 +128,7 @@ export function validateBrand(v: unknown, scan: ScanOptions = {}): string[] {
   if (!Array.isArray(v['tone']) || v['tone'].length !== 3 || !v['tone'].every((t) => isText(t, 24))) {
     errors.push('tone: exactly 3 words')
   } else {
-    for (const t of v['tone'] as string[]) if (DEAD_TONE.has(t.toLowerCase())) errors.push(`tone: "${t}" is a dead word`)
+    for (const t of v['tone']) if (DEAD_TONE.has(t.toLowerCase())) errors.push(`tone: "${t}" is a dead word`)
   }
   for (const k of ['do', 'dont'] as const) {
     const list = v[k]

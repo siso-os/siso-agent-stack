@@ -141,7 +141,7 @@ export function runStdoutDiet(opts: StdoutDietOptions): StdoutDietReport {
     maxBuffer: 32 * 1024 * 1024,
   })
   const exitCode = res.error ? EXIT_USAGE : (res.status ?? 1)
-  const combined = [String(res.stdout ?? ''), String(res.stderr ?? ''),
+  const combined = [res.stdout ?? '', res.stderr ?? '',
     res.error ? res.error.message : ''].filter(Boolean).join(res.stdout && res.stderr ? '\n' : '')
   const rawBytes = Buffer.byteLength(combined, 'utf8')
 

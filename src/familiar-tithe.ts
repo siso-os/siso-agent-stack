@@ -7,8 +7,8 @@ import { scanForLeaks } from './leak.ts'
 import { asRecord, isRecord, parseJson, tryParseJson } from './parse-json.ts'
 import { must } from './must.ts'
 
-export const TRACES_REL = '.familiar/traces.jsonl'
-export const TITHE_LEDGER_REL = '.familiar/tithe-ledger.jsonl'
+const TRACES_REL = '.familiar/traces.jsonl'
+const TITHE_LEDGER_REL = '.familiar/tithe-ledger.jsonl'
 const WEEK_MS = 7 * 86_400_000
 
 export type TraceStep = {

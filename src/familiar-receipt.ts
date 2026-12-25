@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { assertCrossVendor } from './familiar-policy.ts'
 import { scanMisevolution, type GuardViolation } from './familiar-membrane.ts'
 
-export const EVAL_RECEIPT_SCHEMA = 'siso.eval-receipt/1'
+const EVAL_RECEIPT_SCHEMA = 'siso.eval-receipt/1'
 
 export type EvalTrial = {
   trialId: string
@@ -11,27 +11,6 @@ export type EvalTrial = {
   passed: boolean
   checksPassed: number
   checksTotal: number
-}
-
-export type JudgeVerdict = {
-  trialId: string
-  winner: 'treatment' | 'control' | 'tie'
-  rubricPassed: boolean
-}
-
-export type EvalReceipt = {
-  schema: typeof EVAL_RECEIPT_SCHEMA
-  planSha256: string
-  skillSha256: string
-  authorVendor: string
-  judgeVendor: string
-  k: number
-  trials: EvalTrial[]
-  judgeVerdicts: JudgeVerdict[]
-  passRate: number
-  passK: boolean
-  bestOfNPassRate?: number
-  tokenDeltaPct?: number
 }
 
 const CONTEXT_FILE_RE = /(?:^|\/)(?:AGENTS(?:\.[A-Za-z0-9_-]+)?\.md|CLAUDE\.md|SKILL\.md|SPELL\.md)$/i

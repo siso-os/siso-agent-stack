@@ -19,7 +19,7 @@ import { handleMessage } from '../src/spells-mcp.ts'
 import { mkTmp } from './helpers.ts'
 import { must } from '../src/must.ts'
 
-const CLI = join(ROOT, 'bin', 'siso-prompt.ts')
+const CLI = join(import.meta.dirname, '../bin', 'siso-prompt.ts')
 // compose records usage; keep it out of whichever directory the tests are run from
 process.env['SISO_PROMPTS_STATE_DIR'] = mkTmp('siso-prompts-usage-')
 const runCli = (args: string[], extraEnv: Record<string, string> = {}) =>
