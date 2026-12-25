@@ -69,7 +69,10 @@ test('renderFieldManual dynamically discovers Bedrock, SISO OS capabilities, loc
     assert.match(rendered.markdown, /v2\.99\.0/)
     assert.match(rendered.markdown, /`code-search` -> `siso-codegraph`/)
     assert.match(rendered.markdown, /ops\/warm-ci\/local-ci --mode pr/)
-    assert.match(rendered.markdown, /- Don't sit idle\. Never merge on red; if main is red, fix main first\. Green means GitHub's required checks passed on the exact head\.[\s\S]*Remote CI Box Down, Offline, Thrashing/)
+    assert.match(rendered.markdown,
+      new RegExp(
+        String.raw`- Don't sit idle\. Never merge on red; if main is red, fix main first\. Green means GitHub's required checks passed on the exact h` +
+        String.raw`ead\.[\s\S]*Remote CI Box Down, Offline, Thrashing`))
     assert.match(rendered.markdown, /Steamroll & Unfuck/)
     assert.match(rendered.markdown, new RegExp(fakePg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   } finally {

@@ -4,13 +4,14 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { scanForLeaks, type ScanOptions } from './leak.ts'
+import { must } from './must.ts'
 
 export const MAX_LINES = 149 // a skill must be < 150 lines
 /** Marks an opt-in guide. Hosts decide how to display and enforce this field. */
 export const DMI_KEY = 'disable-model-invocation'
 export const NAME_RE = /^[a-z0-9][a-z0-9-]{1,40}$/
 /** Personal or machine-specific paths that must never ship in a skill. */
-export const ABS_PATH_RE = /(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\|~\/)/g
+const ABS_PATH_RE = /(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\|~\/)/g
 
 /** A finding. `leak` issues make the installer exit 2; the rest are plain invalid-skill errors (exit 1). */
 export type Issue = { leak: boolean; msg: string }
@@ -31,10 +32,10 @@ export function parseFrontmatter(text: string): FrontMatter {
   for (const raw of lines.slice(1, end)) {
     if (!raw.trim() || raw.trim().startsWith('#')) continue
     const item = raw.match(/^\s+-\s+(.*)$/)
-    if (item && listKey) { (data[listKey] as string[]).push(unquote(item[1])); continue }
+    if (item && listKey) { (data[listKey] as string[]).push(unquote(must(item[1]))); continue }
     const kv = raw.match(/^([A-Za-z][\w-]*):\s*(.*)$/)
     if (!kv) { errors.push(`frontmatter: cannot parse line "${raw.slice(0, 40)}"`); listKey = undefined; continue }
-    const [, key, val] = kv
+    const [, key = '', val = ''] = kv
     if (key in data) errors.push(`frontmatter: duplicate key "${key}"`)
     if (val === '') { data[key] = []; listKey = key }
     else if (val.startsWith('[') && val.endsWith(']')) {
@@ -50,7 +51,7 @@ export function validateSkill(dirName: string, text: string, scan: ScanOptions =
   const issues: Issue[] = []
   const bad = (msg: string) => issues.push({ leak: false, msg })
   const fm = parseFrontmatter(text)
-  fm.errors.forEach(bad)
+  for (const e of fm.errors) bad(e)
   const { name, description, triggers } = fm.data
   if (typeof name !== 'string' || !name) bad('name: required')
   else {
@@ -76,7 +77,7 @@ export function validateSkill(dirName: string, text: string, scan: ScanOptions =
 export function listDirs(root: string, folder: 'skills' | 'packets'): string[] {
   const base = join(root, folder)
   if (!existsSync(base)) return []
-  return readdirSync(base).filter((n) => statSync(join(base, n)).isDirectory()).sort()
+  return readdirSync(base).filter((n) => statSync(join(base, n)).isDirectory()).toSorted()
 }
 
 export const listSkillDirs = (root: string): string[] => listDirs(root, 'skills')

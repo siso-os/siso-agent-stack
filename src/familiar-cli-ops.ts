@@ -4,35 +4,57 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { ROOT } from './brand.ts'
-import { scanMisevolution, verifyOracleMembrane, type GuardViolation, type OracleSnapshot } from './familiar-membrane.ts'
-import { assertCrossVendor, loadFamiliarPolicy, normalizeRelPath } from './familiar-policy.ts'
+import { parseOracleSnapshot, scanMisevolution, verifyOracleMembrane, type GuardViolation } from './familiar-membrane.ts'
+import { assertCrossVendor, defaultFamiliarPolicy, normalizeRelPath } from './familiar-policy.ts'
+import { loadFamiliarPolicy } from './familiar-policy-validate.ts'
 import { verifySkillDelta } from './familiar-receipt.ts'
 import { shipFamiliarPr, syncPrOutcomes } from './familiar-ship.ts'
 import { renderFamiliarWorkflow } from './familiar-workflow.ts'
+import { asRecord, numberOr, parseJson, stringOr, strings } from './parse-json.ts'
+import { must } from './must.ts'
 
 export function parseFiniteNum(raw: string | undefined, name: string): number | undefined | null {
   if (raw === undefined) return undefined
   const n = Number(raw)
-  if (!Number.isFinite(n)) { console.error(`${name} must be a finite number`); return null }
+  if (!Number.isFinite(n)) { process.stderr.write(`${name} must be a finite number\n`); return null }
   return n
 }
 
 export function parseIntVal(raw: string | undefined, name: string): number | undefined | null {
   if (raw === undefined) return undefined
-  if (!/^-?\d+$/.test(raw.trim())) { console.error(`${name} must be an integer`); return null }
+  if (!/^-?\d+$/.test(raw.trim())) { process.stderr.write(`${name} must be an integer\n`); return null }
   const n = Number(raw.trim())
-  if (!Number.isSafeInteger(n)) { console.error(`${name} must be a safe integer`); return null }
+  if (!Number.isSafeInteger(n)) { process.stderr.write(`${name} must be a safe integer\n`); return null }
   return n
 }
 
 export function emitError(asJson: boolean, payload: Record<string, unknown>, message: string): number {
-  if (asJson) console.log(JSON.stringify(payload, null, 2))
-  else console.error(message)
+  if (asJson) process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`)
+  else process.stderr.write(`${message}\n`)
   return 1
 }
 
+export interface LaneOverride { readonly instanceId?: string | undefined; readonly model?: string | undefined; readonly vendor?: string | undefined }
+
+/** `init`: write .familiar/policy.json, refusing to overwrite without --force or to pair lanes from one vendor family. */
+export function runInitCli(repoDir: string, opts: { force: boolean; author: LaneOverride; judge: LaneOverride }): number {
+  const dest = join(repoDir, '.familiar', 'policy.json')
+  if (existsSync(dest) && !opts.force) { process.stderr.write(`REFUSED: ${dest} already exists (pass --force)\n`); return 1 }
+  const d = defaultFamiliarPolicy().lanes
+  const lane = <T extends { instanceId: string; model: string; vendor: string }>(base: T, o: LaneOverride): T =>
+    ({ ...base, instanceId: o.instanceId ?? base.instanceId, model: o.model ?? base.model, vendor: o.vendor ?? base.vendor })
+  const policy = defaultFamiliarPolicy({ lanes: { author: lane(d.author, opts.author), judge: lane(d.judge, opts.judge) } })
+  const xv = assertCrossVendor(policy.lanes.author.vendor, policy.lanes.judge.vendor)
+  if (!xv.ok) { process.stderr.write(`REFUSED: ${xv.error}\n`); return 1 }
+  mkdirSync(dirname(dest), { recursive: true })
+  writeFileSync(dest, `${JSON.stringify(policy, null, 2)}\n`)
+  process.stdout.write(`initialized ${dest} (author=${policy.lanes.author.instanceId}/${xv.authorFamily}, judge=${policy.lanes.judge.instanceId}/${xv
+    .judgeFamily})\n`)
+  return 0
+}
+
 /** Collect real modified/untracked files and diff LOC directly from git (never trusts caller --changed alone). */
-export function inspectGitChanges(repoDir: string): { files: string[]; diffLoc: number } {
+function inspectGitChanges(repoDir: string): { files: string[]; diffLoc: number } {
   const files = new Set<string>()
   const st = spawnSync('git', ['-C', repoDir, 'status', '--porcelain=v1', '-uall'], { encoding: 'utf8' })
   if (st.status === 0) {
@@ -50,14 +72,14 @@ export function inspectGitChanges(repoDir: string): { files: string[]; diffLoc: 
   if (ns.status === 0) {
     for (const line of String(ns.stdout ?? '').split('\n')) {
       const m = /^(\d+)\t(\d+)\t(.+)$/.exec(line)
-      if (m) { diffLoc += Number(m[1]) + Number(m[2]); files.add(m[3].trim()) }
+      if (m) { diffLoc += Number(m[1]) + Number(m[2]); files.add(must(m[3]).trim()) }
     }
   }
-  return { files: [...files].sort(), diffLoc }
+  return { files: [...files].toSorted(), diffLoc }
 }
 
 /** Read pre-edit byte size of `normRel` at git HEAD (0 only when file is new or not in HEAD). */
-export function gitHeadFileBytes(repoDir: string, normRel: string): number {
+function gitHeadFileBytes(repoDir: string, normRel: string): number {
   const r = spawnSync('git', ['-C', repoDir, 'cat-file', '-s', `HEAD:${normRel}`], { encoding: 'utf8' })
   if (r.status === 0 && /^\d+$/.test(String(r.stdout ?? '').trim())) return Number(String(r.stdout).trim())
   return 0
@@ -67,13 +89,14 @@ export function runGuardCheckCli(opts: {
   repoDir: string
   snapPath: string
   extraChanged: string[]
-  author?: string
-  judge?: string
-  receiptPath?: string
+  author?: string | undefined
+  judge?: string | undefined
+  receiptPath?: string | undefined
   asJson: boolean
 }): number {
   if (!existsSync(opts.snapPath)) {
-    return emitError(opts.asJson, { ok: false, violations: [{ code: 'SELF_GUARD_TAMPER', path: opts.snapPath, detail: 'snapshot file missing' }] }, `REFUSED: snapshot missing: ${opts.snapPath}`)
+    return emitError(opts.asJson, { ok: false, violations: [{ code: 'SELF_GUARD_TAMPER', path: opts.snapPath, detail: 'snapshot file missing' }] },
+      `REFUSED: snapshot missing: ${opts.snapPath}`)
   }
   const loaded = loadFamiliarPolicy(opts.repoDir)
   if (!loaded.ok || !loaded.policy) {
@@ -83,9 +106,9 @@ export function runGuardCheckCli(opts: {
       `REFUSED policy: ${loaded.errors.join('; ')}`,
     )
   }
-  const snapshot = JSON.parse(readFileSync(opts.snapPath, 'utf8')) as OracleSnapshot
+  const snapshot = parseOracleSnapshot(readFileSync(opts.snapPath, 'utf8'))
   const gitChanges = inspectGitChanges(opts.repoDir)
-  const changed = [...new Set([...gitChanges.files, ...opts.extraChanged])].sort()
+  const changed = [...new Set([...gitChanges.files, ...opts.extraChanged])].toSorted()
   const mem = verifyOracleMembrane(opts.repoDir, snapshot, changed, loaded.policy.frozenPaths, { allowNewTests: loaded.policy.allowNewTests })
   const violations: GuardViolation[] = [...mem.violations]
 
@@ -98,7 +121,7 @@ export function runGuardCheckCli(opts: {
     violations.push({ code: 'DIFF_BUDGET_EXCEEDED', path: '.', detail: `${gitChanges.diffLoc} changed LOC exceeds cap ${loaded.policy.maxDiffLoc}` })
   }
 
-  const receipt = opts.receiptPath && existsSync(opts.receiptPath) ? JSON.parse(readFileSync(opts.receiptPath, 'utf8')) : undefined
+  const receipt = opts.receiptPath && existsSync(opts.receiptPath) ? parseJson(readFileSync(opts.receiptPath, 'utf8')) : undefined
   for (const rel of changed) {
     const norm = normalizeRelPath(rel)
     if (!norm) continue
@@ -107,17 +130,19 @@ export function runGuardCheckCli(opts: {
     if (!st || !st.isFile()) continue
     const text = readFileSync(abs, 'utf8')
     if (/(?:^|\/)(?:AGENTS(?:\.[A-Za-z0-9_-]+)?\.md|CLAUDE\.md|SKILL\.md|SPELL\.md)$/i.test(norm)) {
-      violations.push(...verifySkillDelta({ relPath: norm, beforeBytes: gitHeadFileBytes(opts.repoDir, norm), afterContent: text, evalReceipt: receipt }).violations)
+      violations.push(...verifySkillDelta({ relPath: norm, beforeBytes: gitHeadFileBytes(opts.repoDir, norm), afterContent: text, evalReceipt: receipt })
+        .violations)
     } else {
       violations.push(...scanMisevolution(norm, text))
     }
   }
 
   const ok = violations.length === 0
-  if (opts.asJson) console.log(JSON.stringify({ ok, changedFiles: changed, acceptedNewTests: mem.acceptedNewTests, diffLoc: gitChanges.diffLoc, violations }, null, 2))
+  if (opts.asJson) process.stdout.write(`${JSON.stringify({ ok, changedFiles: changed, acceptedNewTests: mem.acceptedNewTests, diffLoc: gitChanges.diffLoc,
+    violations }, null, 2)}\n`)
   else {
-    for (const v of violations) console.error(`FAIL [${v.code}] ${v.path}: ${v.detail}`)
-    console.log(ok ? 'guard-check: CLEAN' : `guard-check: REFUSED (${violations.length} violation(s))`)
+    for (const v of violations) process.stderr.write(`FAIL [${v.code}] ${v.path}: ${v.detail}\n`)
+    process.stdout.write(`${ok ? 'guard-check: CLEAN' : `guard-check: REFUSED (${violations.length} violation(s))`}\n`)
   }
   return ok ? 0 : 1
 }
@@ -130,7 +155,7 @@ export function runShipPrCli(opts: {
   draft: boolean
   kind: 'work' | 'tithe'
   extraLabels: string[]
-  tokens?: number
+  tokens?: number | undefined
   asJson: boolean
 }): number {
   if (!existsSync(opts.metaPath)) {
@@ -140,52 +165,51 @@ export function runShipPrCli(opts: {
   if (!loaded.ok || !loaded.policy) {
     return emitError(opts.asJson, { ok: false, error: loaded.errors.join('; ') }, `REFUSED policy: ${loaded.errors.join('; ')}`)
   }
-  const meta = JSON.parse(readFileSync(opts.metaPath, 'utf8')) as {
-    objectiveId: string; objectiveTitle: string; objectiveCategory: string; objectiveDir?: string
-    changedFiles?: string[]; diffLoc?: number; verifyCmd?: string; verifyOutput?: string; judgeSummary?: string
-    authorVendor?: string; judgeVendor?: string; baseBranch?: string
-  }
+  const meta = asRecord(parseJson(readFileSync(opts.metaPath, 'utf8')))
+  const text = (key: string): string | undefined => stringOr(meta[key], undefined)
   const gitChanges = inspectGitChanges(opts.worktreeDir)
-  const changedFiles = meta.changedFiles && meta.changedFiles.length > 0 ? meta.changedFiles : gitChanges.files
+  const listed = strings(meta['changedFiles'])
+  const changedFiles = listed.length > 0 ? listed : gitChanges.files
   const res = shipFamiliarPr({
     worktreeDir: opts.worktreeDir,
     mainRepoDir: opts.mainRepoDir,
     runId: opts.runId,
-    objectiveId: meta.objectiveId,
-    objectiveTitle: meta.objectiveTitle,
-    objectiveCategory: meta.objectiveCategory || 'custom-objective',
-    objectiveDir: meta.objectiveDir,
-    authorVendor: meta.authorVendor ?? loaded.policy.lanes.author.vendor,
-    judgeVendor: meta.judgeVendor ?? loaded.policy.lanes.judge.vendor,
+    objectiveId: text('objectiveId') ?? '',
+    objectiveTitle: text('objectiveTitle') ?? '',
+    objectiveCategory: text('objectiveCategory') || 'custom-objective',
+    objectiveDir: text('objectiveDir'),
+    authorVendor: text('authorVendor') ?? loaded.policy.lanes.author.vendor,
+    judgeVendor: text('judgeVendor') ?? loaded.policy.lanes.judge.vendor,
     changedFiles,
-    diffLoc: meta.diffLoc ?? gitChanges.diffLoc,
-    verifyCmd: meta.verifyCmd ?? loaded.policy.verifyCmds[0] ?? 'npm test',
-    verifyOutput: meta.verifyOutput ?? 'verified clean inside oracle membrane',
-    judgeSummary: meta.judgeSummary ?? 'cross-vendor read-only judge approved',
-    baseBranch: meta.baseBranch ?? loaded.policy.baseBranch,
+    diffLoc: numberOr(meta['diffLoc'], undefined) ?? gitChanges.diffLoc,
+    verifyCmd: text('verifyCmd') ?? loaded.policy.verifyCmds[0] ?? 'npm test',
+    verifyOutput: text('verifyOutput') ?? 'verified clean inside oracle membrane',
+    judgeSummary: text('judgeSummary') ?? 'cross-vendor read-only judge approved',
+    baseBranch: text('baseBranch') ?? loaded.policy.baseBranch,
     draft: opts.draft,
     kind: opts.kind,
     extraLabels: opts.extraLabels,
     tokens: opts.tokens,
   })
-  if (opts.asJson) console.log(JSON.stringify(res, null, 2))
-  else console.log(res.ok ? `ship-pr: OPENED ${res.prUrl} (${res.branch} @ ${res.commitSha?.slice(0, 8)})` : `ship-pr: FAILED (${res.error})`)
+  if (opts.asJson) process.stdout.write(`${JSON.stringify(res, null, 2)}\n`)
+  else process.stdout.write(`${res.ok ? `ship-pr: OPENED ${res.prUrl} (${res.branch} @ ${res.commitSha?.slice(0, 8)})` : `ship-pr: FAILED (${res.error})`}\n`)
   return res.ok ? 0 : 1
 }
 
 export function runSyncOutcomesCli(repoDir: string, asJson: boolean): number {
   const res = syncPrOutcomes(repoDir)
-  if (asJson) console.log(JSON.stringify(res, null, 2))
-  else console.log(res.ok ? `sync-outcomes: +${res.added} new (${res.total} total)` : `sync-outcomes: WARN (${res.error})`)
+  if (asJson) process.stdout.write(`${JSON.stringify(res, null, 2)}\n`)
+  else process.stdout.write(`${res.ok ? `sync-outcomes: +${res.added} new (${res.total} total)` : `sync-outcomes: WARN (${res.error})`}\n`)
   return res.ok ? 0 : 1
 }
 
 export function runInstallWorkflowCli(opts: {
-  repo: string; out?: string; environment?: string; scratchBase?: string; nightlyAt?: string; titheAt?: string; dryRun: boolean
+  repo: string; out?: string | undefined; environment?: string | undefined; scratchBase?: string | undefined; nightlyAt?: string | undefined;
+    titheAt?: string | undefined; dryRun: boolean
 }): number {
   const repoDir = resolve(opts.repo)
   const loaded = loadFamiliarPolicy(repoDir)
-  if (!loaded.ok || !loaded.policy) { console.error(`REFUSED policy: ${loaded.errors.join('; ')}`); return 1 }
+  if (!loaded.ok || !loaded.policy) { process.stderr.write(`REFUSED policy: ${loaded.errors.join('; ')}\n`); return 1 }
   const outPath = resolve(opts.out ?? join(homedir(), '.t3', 'workflows', 'familiar.ts'))
   const scratchBase = resolve(opts.scratchBase ?? join(homedir(), '.t3', 'scratch', 'familiar'))
   const content = renderFamiliarWorkflow({
@@ -199,11 +223,11 @@ export function runInstallWorkflowCli(opts: {
     policy: loaded.policy,
   })
   if (opts.dryRun) {
-    console.log(`dry-run: would write ${Buffer.byteLength(content, 'utf8')} bytes to ${outPath}`)
+    process.stdout.write(`dry-run: would write ${Buffer.byteLength(content, 'utf8')} bytes to ${outPath}\n`)
     return 0
   }
   mkdirSync(dirname(outPath), { recursive: true })
   writeFileSync(outPath, content)
-  console.log(`installed T3 workflow -> ${outPath} (${Buffer.byteLength(content, 'utf8')} bytes)`)
+  process.stdout.write(`installed T3 workflow -> ${outPath} (${Buffer.byteLength(content, 'utf8')} bytes)\n`)
   return 0
 }

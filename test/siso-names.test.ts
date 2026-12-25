@@ -7,6 +7,7 @@ import { ROOT } from '../src/brand.ts'
 import { SISO_VERSION, CYTO_VERSION, renderCockpit } from '../src/cockpit.ts'
 import { runExitDrill } from '../src/exit-drill.ts'
 import { copyStack, cleanupTmp, mkTmp, creatorListFile } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 after(cleanupTmp)
 const fresh = 'siso-install-receipt.json', legacy = 'cyto-install-receipt.json'
@@ -96,7 +97,7 @@ test('both creator list settings stay active together on both commands', () => {
     ['cyto-showcase', ['examples/acme-v3-brief.json', '--brand', 'acme', '--out', mkTmp()]],
   ] as const) {
     for (const [a, b] of [[valid, missing], [missing, valid]]) {
-      assert.equal(cli(name, [...args], { SISO_CREATOR_HASHES: a, CYTO_CREATOR_HASHES: b }).status, 1)
+      assert.equal(cli(name, [...args], { SISO_CREATOR_HASHES: must(a), CYTO_CREATOR_HASHES: must(b) }).status, 1)
     }
   }
 })

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { ROOT, validateBrand } from './brand.ts'
 import { CHECK_COUNT, scanForLeaks, type ScanOptions } from './leak.ts'
 import { DMI_KEY, listDirs, loadPackets, loadSkills, type Issue, type Skill } from './skills.ts'
+import { asRecord, parseJson } from './parse-json.ts'
 
 export const BOOT_BUDGET = 2048
 export type Report = { lines: string[]; issues: Array<Issue & { where: string }>; skills: number; packets: number; clients: number }
@@ -12,7 +13,7 @@ export type Report = { lines: string[]; issues: Array<Issue & { where: string }>
 export function runCheck(root: string, scan: ScanOptions = {}): Report {
   const issues: Report['issues'] = []
   const lines: string[] = []
-  const add = (where: string, list: Issue[]) => list.forEach((i) => issues.push({ ...i, where }))
+  const add = (where: string, list: Issue[]) => { for (const i of list) issues.push({ ...i, where }) }
 
   const bootPath = join(root, 'AGENTS.stack.md')
   const bootText = existsSync(bootPath) ? readFileSync(bootPath, 'utf8') : undefined
@@ -27,15 +28,15 @@ export function runCheck(root: string, scan: ScanOptions = {}): Report {
   }
 
   const clientsDir = join(root, 'clients')
-  const slugs = existsSync(clientsDir) ? readdirSync(clientsDir).filter((n) => statSync(join(clientsDir, n)).isDirectory()).sort() : []
+  const slugs = existsSync(clientsDir) ? readdirSync(clientsDir).filter((n) => statSync(join(clientsDir, n)).isDirectory()).toSorted() : []
   for (const slug of slugs) {
     const file = join(clientsDir, slug, 'brand.json')
     const where = `clients/${slug}/brand.json`
     if (!existsSync(file)) { add(where, [{ leak: false, msg: 'missing' }]); continue }
     let json: unknown
-    try { json = JSON.parse(readFileSync(file, 'utf8')) } catch { add(where, [{ leak: false, msg: 'not valid JSON' }]); continue }
+    try { json = parseJson(readFileSync(file, 'utf8')) } catch { add(where, [{ leak: false, msg: 'not valid JSON' }]); continue }
     const errors = validateBrand(json, scan)
-    if ((json as { slug?: unknown })?.slug !== slug) errors.push(`slug: must equal its directory "${slug}"`)
+    if (asRecord(json)['slug'] !== slug) errors.push(`slug: must equal its directory "${slug}"`)
     add(where, errors.map((msg) => ({ leak: msg.startsWith('privacy:'), msg })))
   }
   lines.push(`brands: ${slugs.length} checked (schema, WCAG contrast, design bar, leak gate)`)
@@ -64,15 +65,15 @@ function checkRoutes(root: string, boot: string, skills: Skill[], packets: Skill
   }
   const hub = skills.find(s => s.name === 'bedrock-hub')
   if (!hub) fail('skills', 'missing bedrock-hub router')
-  route('AGENTS.stack.md', 'skill', [...boot.matchAll(/^\d+\. `([^`\n]+)`/gm)].map(m => m[1]), skills.map(s => s.name))
+  route('AGENTS.stack.md', 'skill', [...boot.matchAll(/^\d+\. `([^`\n]+)`/gm)].map(m => m[1] ?? ''), skills.map(s => s.name))
   route('skills/bedrock-hub/SKILL.md', 'packet',
-    [...(hub?.text ?? '').matchAll(/`(packets\/[^`\n]+\/SKILL\.md)`/g)].map(m => m[1]),
+    [...(hub?.text ?? '').matchAll(/`(packets\/[^`\n]+\/SKILL\.md)`/g)].map(m => m[1] ?? ''),
     packets.map(p => `packets/${p.name}/SKILL.md`))
 
   // Source commands run in SISO. The install target may have its own, unrelated bin/.
   const checkCommands = (where: string, text: string) => {
     for (const match of text.matchAll(/\bnode\s+(?:\.\/)?((?:bin|tools|scripts)\/[^\s`]+)/g)) {
-      const path = match[1]
+      const path = match[1] ?? ''
       if (/^([\w-]+\/)+[\w.-]+$/.test(path) && statSync(join(ROOT, path), { throwIfNoEntry: false })?.isFile()) continue
       const line = text.slice(0, match.index).split('\n').length
       fail(where, `line ${line} references a missing SISO command. Check the script in the source checkout.`)

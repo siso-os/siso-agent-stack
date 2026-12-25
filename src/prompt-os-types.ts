@@ -3,16 +3,17 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from './brand.ts'
 import { scanText } from './bullshit-detector.ts'
-import { KEBAB_RE } from './forge/forge-core.ts'
+import { KEBAB_RE } from './forge/forge-abi.ts'
 import { scanForLeaks } from './leak.ts'
+import { asRecord, parseJson } from './parse-json.ts'
 
 export const BRICKS_SCHEMA = 'siso.prompt-bricks/1'
 export const MISSIONS_SCHEMA = 'siso.prompt-missions/1'
 export const COMPOSE_SCHEMA = 'siso.prompt-compose/1'
 export const RECEIPT_SCHEMA = 'siso.prompt-receipt/1'
 
-export const ROLES = ['objective', 'evidence', 'topology', 'gate', 'contract'] as const
-export type BrickRole = (typeof ROLES)[number]
+export const BRICK_SLOTS = ['objective', 'evidence', 'topology', 'gate', 'contract'] as const
+export type BrickRole = (typeof BRICK_SLOTS)[number]
 export type Effort = 'low' | 'medium' | 'high'
 export type Outcome = 'win' | 'neutral' | 'fail'
 
@@ -43,8 +44,8 @@ export interface SearchHit {
 
 export interface ComposeRequest {
   readonly missions?: readonly string[]; readonly bricks?: readonly string[]; readonly dropBricks?: readonly string[]
-  readonly goal?: string; readonly domain?: string; readonly repo?: string; readonly walls?: readonly string[]
-  readonly effort?: Effort; readonly maxChars?: number; readonly withWorld?: boolean
+  readonly goal?: string | undefined; readonly domain?: string | undefined; readonly repo?: string | undefined; readonly walls?: readonly string[]
+  readonly effort?: Effort | undefined; readonly maxChars?: number | undefined; readonly withWorld?: boolean
   readonly env?: Record<string, string | undefined>
 }
 
@@ -65,13 +66,13 @@ export interface VerifyFinding { readonly code: string; readonly where: string; 
 
 function loadJsonPacks<T>(dir: string, fallbackFile: string, schema: string, key: 'bricks' | 'missions'): T[] {
   const files: string[] = existsSync(dir)
-    ? readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => join(dir, f))
+    ? readdirSync(dir).filter((f) => f.endsWith('.json')).toSorted().map((f) => join(dir, f))
     : existsSync(fallbackFile) ? [fallbackFile] : []
   if (!files.length) throw new Error(`no ${key} catalog files found in ${dir}`)
   const out: T[] = []
   for (const f of files) {
-    const doc = JSON.parse(readFileSync(f, 'utf8')) as Record<string, unknown>
-    if (doc.schema !== schema || !Array.isArray(doc[key])) throw new Error(`invalid ${key} file at ${f}`)
+    const doc = asRecord(parseJson(readFileSync(f, 'utf8')))
+    if (doc['schema'] !== schema || !Array.isArray(doc[key])) throw new Error(`invalid ${key} file at ${f}`)
     out.push(...(doc[key] as T[]))
   }
   return out
@@ -87,7 +88,7 @@ export function loadPromptsCatalog(root: string = ROOT): PromptsCatalog {
   const domainSet = new Set<string>()
   for (const b of bricks) for (const d of b.domains) domainSet.add(d)
   for (const m of missions) { domainSet.add(m.domain); for (const d of m.domains) domainSet.add(d) }
-  return { root, bricks, missions, brickById, missionById, domains: [...domainSet].sort() }
+  return { root, bricks, missions, brickById, missionById, domains: [...domainSet].toSorted() }
 }
 
 export function verifyPromptsCatalogWith(
@@ -104,7 +105,7 @@ export function verifyPromptsCatalogWith(
     if (!KEBAB_RE.test(b.id)) findings.push({ code: 'BAD_ID', where: `brick:${b.id}`, msg: 'id must be kebab-case' })
     if (seenBricks.has(b.id)) findings.push({ code: 'DUPLICATE_ID', where: `brick:${b.id}`, msg: 'duplicate brick id' })
     seenBricks.add(b.id)
-    if (!ROLES.includes(b.role)) findings.push({ code: 'BAD_ROLE', where: `brick:${b.id}`, msg: `invalid role ${String(b.role)}` })
+    if (!BRICK_SLOTS.includes(b.role)) findings.push({ code: 'BAD_ROLE', where: `brick:${b.id}`, msg: `invalid role ${String(b.role)}` })
     if (!b.domains.length) findings.push({ code: 'NO_DOMAIN', where: `brick:${b.id}`, msg: 'brick needs at least one domain' })
     if (b.instruction.length > 420) findings.push({ code: 'PROMPT_TAX', where: `brick:${b.id}`, msg: `instruction ${b.instruction.length} chars > 420 cap` })
     for (const bs of scanText(`${b.title}\n\n${b.summary}\n\n${b.instruction}`, `brick:${b.id}`)) {
@@ -123,18 +124,19 @@ export function verifyPromptsCatalogWith(
     if (seenMissions.has(m.id)) findings.push({ code: 'DUPLICATE_ID', where: `mission:${m.id}`, msg: 'duplicate mission id' })
     seenMissions.add(m.id)
     if (!m.bricks.length) findings.push({ code: 'EMPTY_MISSION', where: `mission:${m.id}`, msg: 'mission needs at least one brick' })
-    const rolesPresent = new Set<BrickRole>()
+    const slotsPresent = new Set<BrickRole>()
     for (const bid of m.bricks) {
       const brick = catalog.brickById.get(bid)
       if (!brick) findings.push({ code: 'DANGLING_BRICK', where: `mission:${m.id}`, msg: `unknown brick "${bid}"` })
-      else rolesPresent.add(brick.role)
+      else slotsPresent.add(brick.role)
     }
-    if (!rolesPresent.has('objective')) findings.push({ code: 'MISSING_ROLE', where: `mission:${m.id}`, msg: 'mission lacks an objective brick' })
-    if (!rolesPresent.has('contract')) findings.push({ code: 'MISSING_ROLE', where: `mission:${m.id}`, msg: 'mission lacks a contract brick' })
+    if (!slotsPresent.has('objective')) findings.push({ code: 'MISSING_ROLE', where: `mission:${m.id}`, msg: 'mission lacks an objective brick' })
+    if (!slotsPresent.has('contract')) findings.push({ code: 'MISSING_ROLE', where: `mission:${m.id}`, msg: 'mission lacks a contract brick' })
     for (const bs of scanText([m.title, m.summary, ...m.playbook].join('\n\n'), `mission:${m.id}`)) {
       findings.push({ code: `BS_${bs.rule.toUpperCase()}`, where: `mission:${m.id}`, msg: `${bs.rule}: "${bs.match}"` })
     }
-    for (const leak of scanForLeaks(JSON.stringify(m))) findings.push({ code: 'LEAK', where: `mission:${m.id}`, msg: `${leak.kind}/${leak.rule} ${leak.sample}` })
+    for (const leak of scanForLeaks(JSON.stringify(m))) findings
+      .push({ code: 'LEAK', where: `mission:${m.id}`, msg: `${leak.kind}/${leak.rule} ${leak.sample}` })
     if (m.bricks.length > 0 && m.bricks.every((bid) => catalog.brickById.has(bid))) {
       const comp = checkBudget(catalog, m.id)
       if (comp.truncated) findings.push({ code: 'MISSION_OVER_BUDGET', where: `mission:${m.id}`, msg: `composed prompt exceeded ${comp.maxChars} chars` })

@@ -1,5 +1,6 @@
 ---
 name: 100x-roi
+# [UNVERIFIED] the number in the name is a label, not a measured speedup
 school: divination
 tier: T1-ritual
 description: Rank competing projects over 90 days using measured frequency, expected benefit, maintenance and risk. Use when deciding what should come next.
@@ -7,7 +8,7 @@ reviewBy: "2027-03-14"
 disable-model-invocation: false
 ---
 
-# 100x-roi
+# `100x-roi`
 
 Pick the next piece of work by 90-day net payback, with every input labelled measured or estimated. No invented composite score.
 
@@ -43,7 +44,7 @@ Use ranges for uncertain inputs. Leave unknowns visible, never zero them.
 node -e "const save=2, runs=20*12, cost=360; console.log('net min', save*runs-cost, 'break-even runs', cost/save)"
 ```
 
-Two minutes saved on 20 jobs a week for 12 weeks is 8 hours. Six hours of setup and upkeep leaves 2. Break-even is 180 runs, so half the expected volume loses time. A projected 1.02x return inside the noise is inconclusive: test the sensitive assumption on one real job first.
+Two minutes saved on 20 jobs a week for 12 weeks is 8 hours. Six hours of setup and upkeep leaves 2. Break-even is 180 runs, so half the expected volume loses time. A projected `1.02x` return inside the noise is inconclusive: test the sensitive assumption on one real job first.
 
 ## Counterspell
 

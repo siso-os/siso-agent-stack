@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
 import { runCheck, exitFor } from '../src/check.ts'
 import { cleanupTmp, copyStack, mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 after(cleanupTmp)
 const hub = 'skills/bedrock-hub/SKILL.md'
@@ -34,12 +35,12 @@ test('the copy installation is navigable without the source checkout', () => {
   const entries = [...readFileSync(join(target, boot), 'utf8').matchAll(/^\d+\. `([^`]+)`/gm)]
   assert.equal(entries.length, report.skills)
   for (const [, name] of entries) {
-    const body = readFileSync(join(target, 'skills', name, 'SKILL.md'), 'utf8')
+    const body = readFileSync(join(target, 'skills', must(name), 'SKILL.md'), 'utf8')
     assert.ok(body.includes('name: ' + name))
   }
   const topics = [...readFileSync(join(target, hub), 'utf8').matchAll(/`(packets\/[a-z0-9-]+\/SKILL\.md)`/g)]
   assert.equal(topics.length, report.packets)
-  for (const [, path] of topics) assert.ok(readFileSync(join(target, path), 'utf8').includes('## Done means'))
+  for (const [, path] of topics) assert.ok(readFileSync(join(target, must(path)), 'utf8').includes('## Done means'))
 })
 test('a stale packet link stops a real install before any file is written', () => {
   const root = copyStack(), target = join(mkTmp(), 'copy')

@@ -4,6 +4,8 @@ import { dirname, extname, join, resolve } from 'node:path'
 import { scanForLeaks } from './leak.ts'
 import { buildLeaderboard, type LeaderboardRow, type PromptReceipt } from './prompt-os-receipts.ts'
 import type { BrickRole, PromptsCatalog } from './prompt-os-types.ts'
+import { must } from './must.ts'
+import { isRecord, tryParseJson } from './parse-json.ts'
 
 export const USAGE_SCHEMA = 'siso.prompt-usage/1'
 export const USAGE_REPORT_SCHEMA = 'siso.prompt-usage-report/1'
@@ -51,7 +53,8 @@ export interface PromptUsageReport {
   readonly totalInvocations: number
   readonly totalCharsComposed: number
   readonly byChannel: { readonly cli: number; readonly mcp: number }
-  readonly byMission: readonly { readonly id: string; readonly title: string; readonly count: number; readonly cli: number; readonly mcp: number; readonly lastUsedAt: string | null }[]
+  readonly byMission: readonly { readonly id: string; readonly title: string; readonly count: number; readonly cli: number; readonly mcp: number;
+    readonly lastUsedAt: string | null }[]
   readonly byBrick: readonly { readonly id: string; readonly title: string; readonly role: BrickRole; readonly count: number }[]
   readonly byRepo: readonly { readonly repo: string; readonly count: number }[]
   readonly history: HistoryScanSummary | null
@@ -69,7 +72,8 @@ export interface PromptUsageReport {
   }
   readonly missions: readonly MissionAdoptionRow[]
   readonly untestedMissionIds: readonly string[]
-  readonly recent: readonly { readonly timestamp: string; readonly channel: UsageChannel; readonly repo: string | null; readonly missionIds: readonly string[]; readonly brickCount: number; readonly charCount: number }[]
+  readonly recent: readonly { readonly timestamp: string; readonly channel: UsageChannel; readonly repo: string | null; readonly missionIds: readonly string[];
+    readonly brickCount: number; readonly charCount: number }[]
 }
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.siso', 'dist', 'build', '__pycache__'])
@@ -87,13 +91,13 @@ function sanitizeRepo(raw: string | null | undefined): string | null {
 }
 
 export function usageLogPath(stateDir?: string, env: Record<string, string | undefined> = process.env): string {
-  const dir = resolve(stateDir ?? env.SISO_PROMPTS_STATE_DIR ?? env.SISO_SPELLS_STATE_DIR ?? '.siso')
+  const dir = resolve(stateDir ?? env['SISO_PROMPTS_STATE_DIR'] ?? env['SISO_SPELLS_STATE_DIR'] ?? '.siso')
   return join(dir, 'prompt-usage.jsonl')
 }
 
 export function recordUsage(
   input: Omit<PromptUsageEvent, 'schema' | 'timestamp'> & { timestamp?: string },
-  opts: { stateDir?: string; env?: Record<string, string | undefined> } = {},
+  opts: { stateDir?: string | undefined; env?: Record<string, string | undefined> } = {},
 ): PromptUsageEvent {
   if (input.channel !== 'cli' && input.channel !== 'mcp') throw new Error(`invalid channel "${String(input.channel)}"`)
   const event: PromptUsageEvent = {
@@ -111,16 +115,18 @@ export function recordUsage(
   return event
 }
 
-export function readUsage(opts: { stateDir?: string; env?: Record<string, string | undefined> } = {}): PromptUsageEvent[] {
+const isPromptUsageEvent = (row: unknown): row is PromptUsageEvent =>
+  isRecord(row) && row['schema'] === USAGE_SCHEMA && (row['channel'] === 'cli' || row['channel'] === 'mcp')
+
+export function readUsage(opts: { stateDir?: string | undefined; env?: Record<string, string | undefined> } = {}): PromptUsageEvent[] {
   const logFile = usageLogPath(opts.stateDir, opts.env)
   if (!existsSync(logFile)) return []
   const out: PromptUsageEvent[] = []
   for (const line of readFileSync(logFile, 'utf8').split('\n')) {
     if (!line.trim()) continue
-    try {
-      const row = JSON.parse(line) as PromptUsageEvent
-      if (row.schema === USAGE_SCHEMA && (row.channel === 'cli' || row.channel === 'mcp')) out.push(row)
-    } catch { /* ignore malformed trailing line */ }
+    // A torn trailing line parses to undefined and is skipped.
+    const row = tryParseJson(line)
+    if (isPromptUsageEvent(row)) out.push(row)
   }
   return out
 }
@@ -171,7 +177,7 @@ export function buildUsageReport(
   catalog: PromptsCatalog,
   events: readonly PromptUsageEvent[],
   receipts: readonly PromptReceipt[],
-  opts: { historyDir?: string } = {},
+  opts: { historyDir?: string | undefined } = {},
 ): PromptUsageReport {
   const history = opts.historyDir ? scanHistoryDir(opts.historyDir, catalog) : null
   const lb = buildLeaderboard(catalog, receipts)
@@ -197,7 +203,7 @@ export function buildUsageReport(
 
   const missions: MissionAdoptionRow[] = catalog.missions.map((m) => {
     const inv = mStats.get(m.id) ?? { count: 0, cli: 0, mcp: 0, lastUsedAt: null }
-    const row = lbByMission.get(m.id)!
+    const row = must(lbByMission.get(m.id))
     const hMentions = history?.missionMentions[m.id] ?? 0
     const spawned = inv.count > 0 || row.runs > 0 || hMentions > 0
     return {
@@ -207,7 +213,7 @@ export function buildUsageReport(
       baselineRuns: row.baselineRuns, status: row.status, spawned,
       latestDelta: row.latestDelta, lastUsedAt: inv.lastUsedAt,
     }
-  }).sort((a, b) =>
+  }).toSorted((a, b) =>
     STATUS_RANK[b.status] - STATUS_RANK[a.status] || b.prsMerged - a.prsMerged || b.wins - a.wins ||
     b.invocations - a.invocations || b.historyMentions - a.historyMentions || a.id.localeCompare(b.id),
   )
@@ -218,15 +224,16 @@ export function buildUsageReport(
   const untestedMissions = missions.filter((m) => m.status === 'untested').length
   const totalPrsShipped = receipts.reduce((s, r) => s + (r.prsMerged || 0), 0)
   const totalWins = receipts.filter((r) => r.outcome === 'win').length
-  const overallWinRate = receipts.length ? +(totalWins / receipts.length).toFixed(3) : 0
+  const overallWinRate = receipts.length ? Number((totalWins / receipts.length).toFixed(3)) : 0
 
   return {
     schema: USAGE_REPORT_SCHEMA, totalInvocations: events.length, totalCharsComposed, byChannel,
     byMission: [...mStats.entries()].map(([id, s]) => ({ id, title: catalog.missionById.get(id)?.title ?? id, ...s }))
-      .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id)),
-    byBrick: [...bStats.entries()].map(([id, count]) => ({ id, title: catalog.brickById.get(id)?.title ?? id, role: catalog.brickById.get(id)?.role ?? 'objective', count }))
-      .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id)),
-    byRepo: [...rStats.entries()].map(([repo, count]) => ({ repo, count })).sort((a, b) => b.count - a.count || a.repo.localeCompare(b.repo)),
+      .toSorted((a, b) => b.count - a.count || a.id.localeCompare(b.id)),
+    byBrick: [...bStats.entries()].map(([id, count]) =>
+      ({ id, title: catalog.brickById.get(id)?.title ?? id, role: catalog.brickById.get(id)?.role ?? 'objective', count }))
+      .toSorted((a, b) => b.count - a.count || a.id.localeCompare(b.id)),
+    byRepo: [...rStats.entries()].map(([repo, count]) => ({ repo, count })).toSorted((a, b) => b.count - a.count || a.repo.localeCompare(b.repo)),
     history,
     coverage: {
       totalMissions: catalog.missions.length, spawnedMissions, unspawnedMissions: catalog.missions.length - spawnedMissions,
@@ -236,7 +243,7 @@ export function buildUsageReport(
     },
     missions,
     untestedMissionIds: missions.filter((m) => m.status === 'untested').map((m) => m.id),
-    recent: [...events].slice(-10).reverse().map((e) => ({
+    recent: [...events].slice(-10).toReversed().map((e) => ({
       timestamp: e.timestamp, channel: e.channel, repo: e.repo, missionIds: e.missionIds, brickCount: e.brickIds.length, charCount: e.charCount,
     })),
   }

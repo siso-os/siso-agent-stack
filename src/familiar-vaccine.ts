@@ -24,14 +24,14 @@ export function verifyScarVaccine(raw: unknown): { ok: boolean; brokenCaught: bo
     return { ok: false, brokenCaught: false, fixedClean: false, errors: ['vaccine must be a JSON object'] }
   }
   const v = raw as Record<string, unknown>
-  if (v.schema !== SCAR_VACCINE_SCHEMA) errors.push(`schema must be "${SCAR_VACCINE_SCHEMA}"`)
-  if (typeof v.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.id)) errors.push('id must be kebab-case')
-  if (typeof v.invariant !== 'string' || v.invariant.trim().length < 5) errors.push('invariant must be a concise description (>=5 chars)')
-  if (typeof v.pattern !== 'string' || !v.pattern) errors.push('pattern must be a non-empty RegExp string')
-  if (typeof v.brokenFixture !== 'string' || !v.brokenFixture) errors.push('brokenFixture is required')
-  if (typeof v.fixedFixture !== 'string' || !v.fixedFixture) errors.push('fixedFixture is required')
-  if (typeof v.brokenFixture === 'string' && v.brokenFixture === v.fixedFixture) errors.push('brokenFixture and fixedFixture must differ')
-  if (v.flags !== undefined && (typeof v.flags !== 'string' || !ALLOWED_REGEX_FLAGS.test(v.flags))) {
+  if (v['schema'] !== SCAR_VACCINE_SCHEMA) errors.push(`schema must be "${SCAR_VACCINE_SCHEMA}"`)
+  if (typeof v['id'] !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v['id'])) errors.push('id must be kebab-case')
+  if (typeof v['invariant'] !== 'string' || v['invariant'].trim().length < 5) errors.push('invariant must be a concise description (>=5 chars)')
+  if (typeof v['pattern'] !== 'string' || !v['pattern']) errors.push('pattern must be a non-empty RegExp string')
+  if (typeof v['brokenFixture'] !== 'string' || !v['brokenFixture']) errors.push('brokenFixture is required')
+  if (typeof v['fixedFixture'] !== 'string' || !v['fixedFixture']) errors.push('fixedFixture is required')
+  if (typeof v['brokenFixture'] === 'string' && v['brokenFixture'] === v['fixedFixture']) errors.push('brokenFixture and fixedFixture must differ')
+  if (v['flags'] !== undefined && (typeof v['flags'] !== 'string' || !ALLOWED_REGEX_FLAGS.test(v['flags']))) {
     errors.push('flags may only use stateless regex flags [imsu] (stateful g/y flags refused)')
   }
   for (const leak of scanForLeaks(JSON.stringify(v))) errors.push(`leak ${leak.kind}/${leak.rule}`)
@@ -39,17 +39,17 @@ export function verifyScarVaccine(raw: unknown): { ok: boolean; brokenCaught: bo
   let brokenCaught = false
   let fixedClean = false
   if (
-    typeof v.pattern === 'string' && v.pattern &&
-    typeof v.brokenFixture === 'string' && typeof v.fixedFixture === 'string' &&
-    (v.flags === undefined || (typeof v.flags === 'string' && ALLOWED_REGEX_FLAGS.test(v.flags)))
+    typeof v['pattern'] === 'string' && v['pattern'] &&
+    typeof v['brokenFixture'] === 'string' && typeof v['fixedFixture'] === 'string' &&
+    (v['flags'] === undefined || (typeof v['flags'] === 'string' && ALLOWED_REGEX_FLAGS.test(v['flags'])))
   ) {
     let re: RegExp
-    try { re = new RegExp(v.pattern, typeof v.flags === 'string' ? v.flags : '') } catch (e) {
+    try { re = new RegExp(v['pattern'], typeof v['flags'] === 'string' ? v['flags'] : '') } catch (e) {
       errors.push(`invalid regex pattern: ${(e as Error).message}`)
       return { ok: false, brokenCaught: false, fixedClean: false, errors }
     }
-    brokenCaught = re.test(v.brokenFixture)
-    fixedClean = !re.test(v.fixedFixture)
+    brokenCaught = re.test(v['brokenFixture'])
+    fixedClean = !re.test(v['fixedFixture'])
     if (!brokenCaught) errors.push('NEGATIVE_CONTROL_FAILED: pattern did not catch brokenFixture (vacuous vaccine)')
     if (!fixedClean) errors.push('FALSE_POSITIVE: pattern matched fixedFixture')
   }

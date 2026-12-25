@@ -8,6 +8,7 @@ import {
 import { dirname, join } from 'node:path'
 import { apply, plan, readReceipt, RECEIPT, sha256, sourceFiles } from '../src/install.ts'
 import { BOOT, OLD, NEW, LEGACY, put, sandbox, snapshot, fixture, failReceipt } from './retirement-fixture.ts'
+import { must } from '../src/must.ts'
 
 test('a separate conflict prevents an otherwise valid removal and preserves the prior inventory', t => {
   const { root, target, retire } = fixture(t, 'copy')
@@ -113,7 +114,7 @@ for (const change of ['source', 'receipt', 'forced destination', 'restored sourc
     if (change === 'receipt') writeFileSync(join(target, RECEIPT), JSON.stringify(readReceipt(target)))
     if (change === 'forced destination') writeFileSync(join(target, NEW), 'different')
     if (change === 'restored source') put(join(root, OLD), 'original')
-    if (change === 'action') actions[0].dest = join(dir, 'foreign')
+    if (change === 'action') must(actions[0]).dest = join(dir, 'foreign')
     if (change === 'omitted action') actions.pop()
     const before = snapshot(dir)
     assert.throws(() => apply(target, 'copy', '2', actions), /stale/)

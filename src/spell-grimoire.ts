@@ -3,7 +3,8 @@
 //   siso.grimoire/1   { schema, id, title, spells: [<spell id>, ...1..7] }
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { KEBAB_RE, MAX_ACTIVE, isObj, listSpellIds, verifySpells, type Finding, type Spellbook, type VerifyReport } from './spell-core.ts'
+import { KEBAB_RE, MAX_ACTIVE, isObj, listSpellIds, verifySpells, type Finding, type Spellbook, type VerifyReport } from './spell-verify.ts'
+import { isStringArray, parseJson } from './parse-json.ts'
 
 export const GRIMOIRE_SCHEMA = 'siso.grimoire/1'
 export type Grimoire = { schema: string; id: string; title: string; spells: string[] }
@@ -16,23 +17,23 @@ export function loadGrimoires(root: string): { grimoires: Grimoire[]; findings: 
   const dir = join(root, 'grimoires')
   if (!existsSync(dir)) return { grimoires, findings }
   const ids = listSpellIds(root)
-  for (const file of readdirSync(dir).filter((n) => n.endsWith('.json')).sort()) {
+  for (const file of readdirSync(dir).filter((n) => n.endsWith('.json')).toSorted()) {
     const name = file.slice(0, -'.json'.length)
     const bad = (msg: string) => findings.push({ spell: `grimoire:${name}`, code: 'grimoire', msg })
     let raw: unknown
-    try { raw = JSON.parse(readFileSync(join(dir, file), 'utf8')) } catch (e) { bad(`${file} is not valid JSON: ${(e as Error).message}`); continue }
+    try { raw = parseJson(readFileSync(join(dir, file), 'utf8')) } catch (e) { bad(`${file} is not valid JSON: ${(e as Error).message}`); continue }
     if (!isObj(raw)) { bad(`${file} must be a JSON object`); continue }
-    if (raw.schema !== GRIMOIRE_SCHEMA) bad(`schema must be "${GRIMOIRE_SCHEMA}"`)
-    if (typeof raw.id !== 'string' || !KEBAB_RE.test(raw.id)) bad('id must be kebab-case')
-    else if (raw.id !== name) bad(`id "${raw.id}" must equal its file name "${name}"`)
-    if (typeof raw.title !== 'string' || raw.title.length < 3) bad('title required')
+    if (raw['schema'] !== GRIMOIRE_SCHEMA) bad(`schema must be "${GRIMOIRE_SCHEMA}"`)
+    if (typeof raw['id'] !== 'string' || !KEBAB_RE.test(raw['id'])) bad('id must be kebab-case')
+    else if (raw['id'] !== name) bad(`id "${raw['id']}" must equal its file name "${name}"`)
+    if (typeof raw['title'] !== 'string' || raw['title'].length < 3) bad('title required')
     for (const k of Object.keys(raw)) if (!['schema', 'id', 'title', 'spells'].includes(k)) bad(`unknown key "${k}"`)
-    if (!Array.isArray(raw.spells) || !raw.spells.every((s) => typeof s === 'string')) { bad('spells must be a string array'); continue }
-    const spells = raw.spells as string[]
+    const spells = raw['spells']
+    if (!isStringArray(spells)) { bad('spells must be a string array'); continue }
     if (spells.length < 1 || spells.length > MAX_ACTIVE) bad(`${spells.length} spells; a grimoire holds 1..${MAX_ACTIVE} (anti-shadowing ceiling)`)
     if (new Set(spells).size !== spells.length) bad('spells lists a spell twice')
     for (const s of spells) if (!ids.includes(s)) bad(`lists "${s}" but spells/${s}/ does not exist`)
-    grimoires.push({ schema: GRIMOIRE_SCHEMA, id: name, title: String(raw.title ?? name), spells })
+    grimoires.push({ schema: GRIMOIRE_SCHEMA, id: name, title: String(raw['title'] ?? name), spells })
   }
   return { grimoires, findings }
 }
@@ -43,7 +44,8 @@ export function grimoireFindings(root: string): { grimoires: Grimoire[]; finding
   if (!hasGrimoires(root)) return { grimoires, findings }
   if (!grimoires.length) findings.push({ spell: 'grimoires', code: 'grimoire', msg: 'grimoires/ holds no grimoire' })
   const used = new Set(grimoires.flatMap((g) => g.spells))
-  for (const id of listSpellIds(root)) if (!used.has(id)) findings.push({ spell: id, code: 'orphan', msg: `spells/${id}/ belongs to no grimoire; add it to one or delete it` })
+  for (const id of listSpellIds(root)) if (!used.has(id)) findings
+    .push({ spell: id, code: 'orphan', msg: `spells/${id}/ belongs to no grimoire; add it to one or delete it` })
   return { grimoires, findings }
 }
 

@@ -8,11 +8,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { buildCastMenu, castScript, splitDispatcherArgs } from '../src/forge/cast-core.ts'
-import { EXIT_DEOPT, EXIT_FAIL, EXIT_OK, INDEX_SCHEMA, readCastTelemetry } from '../src/forge/forge-core.ts'
+import { buildCastMenu, castScript, splitDispatcherArgs } from '../src/forge/cast-dispatch.ts'
+import { EXIT_DEOPT, EXIT_FAIL, EXIT_OK, INDEX_SCHEMA, readCastTelemetry } from '../src/forge/forge-abi.ts'
 import { forgeNew } from '../src/forge/meta-generators.ts'
 
-const DEFAULT_REGISTRY = process.env.SISO_FORGE_REGISTRY || join(homedir(), '.siso', 'forge-registry')
+const DEFAULT_REGISTRY = process.env['SISO_FORGE_REGISTRY'] || join(homedir(), '.siso', 'forge-registry')
 
 function runSelfTest(): number {
   const t0 = performance.now()
@@ -27,7 +27,8 @@ function runSelfTest(): number {
     const ood = castScript({ id: 'js-check', registryDir: dir, args: ['--unknown-ood-flag', '1'] })
     const tel = readCastTelemetry(dir)
     const ok = forged.ok && menu.count === 1 && menu.withinTokenBudget && dry.exitCode === 0 && ood.exitCode === EXIT_DEOPT && ood.deopt && tel.length === 2
-    process.stdout.write(`${JSON.stringify({ schema: INDEX_SCHEMA, ok, exitCode: ok ? 0 : 1, menuCount: menu.count, dryOk: dry.exitCode === 0, oodDeoptExit75: ood.exitCode === EXIT_DEOPT, telemetryRows: tel.length, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ schema: INDEX_SCHEMA, ok, exitCode: ok ? 0 : 1, menuCount: menu.count, dryOk: dry.exitCode === 0,
+      oodDeoptExit75: ood.exitCode === EXIT_DEOPT, telemetryRows: tel.length, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0 })}\n`)
     return ok ? EXIT_OK : EXIT_FAIL
   } finally {
     rmSync(dir, { recursive: true, force: true })

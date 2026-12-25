@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 import { normalizeRelPath } from './familiar-policy.ts'
 import { verifyOracleMembrane, type GuardViolation, type OracleSnapshot } from './familiar-membrane.ts'
+import { must } from './must.ts'
 
 const FROZEN_DIR_ROOTS = ['test', 'tests', 'evals', '.agents/hooks', '.github/workflows', '.familiar', '.siso', '.git']
 
@@ -25,7 +26,7 @@ export function buildBwrapArgs(opts: {
   scratchDir: string
   roOracleRelPaths: readonly string[]
   cmd: readonly string[]
-  allowNet?: boolean
+  allowNet?: boolean | undefined
 }): string[] {
   const worktree = resolve(opts.worktreeDir)
   const scratch = resolve(opts.scratchDir)
@@ -39,7 +40,7 @@ export function buildBwrapArgs(opts: {
   args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp')
 
   // Hide host $HOME completely; expose ONLY the Node binary prefix read-only (never $HOME itself!).
-  const home = process.env.HOME ? resolve(process.env.HOME) : null
+  const home = process.env['HOME'] ? resolve(process.env['HOME']) : null
   if (home && existsSync(home)) args.push('--tmpfs', home)
   const realExec = realpathSync(process.execPath)
   const execBinDir = dirname(realExec)
@@ -80,12 +81,12 @@ export function buildSrtSettings(opts: {
   worktreeDir: string
   scratchDir: string
   roOracleRelPaths: readonly string[]
-  allowNet?: boolean
+  allowNet?: boolean | undefined
 }) {
   const worktree = resolve(opts.worktreeDir)
   const scratch = resolve(opts.scratchDir)
   // srt interprets glob characters in existing roots as patterns as well as literals.
-  if ([worktree, scratch].some(root => /[*?\[\]]/.test(root))) throw new Error('Unsafe glob in srt write root')
+  if ([worktree, scratch].some(root => /[*?[\]]/.test(root))) throw new Error('Unsafe glob in srt write root')
   const protectedPaths = [...FROZEN_DIR_ROOTS, ...opts.roOracleRelPaths.map(normalizeRelPath).filter(rel => rel !== null)]
   return {
     // srt 0.0.83 rejects "*" in allowedDomains. Even allowNet must fail closed.
@@ -183,7 +184,7 @@ export function execInMembrane(
     sandboxKind = 'host-hash-tripwire'
     // Never silent: callers and logs must see that only the hash check guarded this run.
     warning = `familiar: UNFENCED: ${missing}; the command ran on the host and only the hash check guarded the oracles\n`
-    res = spawnSync(cmd[0], cmd.slice(1), {
+    res = spawnSync(must(cmd[0]), cmd.slice(1), {
       cwd: worktree, encoding: 'utf8', timeout: opts.timeoutMs ?? 120_000,
       env: { ...process.env, SISO_SCRATCH_DIR: scratch, FAMILIAR_SANDBOX: 'host-hash-tripwire' },
     })

@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { type AdoptIssue, type KitLockState, type KitRole, type KitStep, type RunMode } from './adopt-agents.ts'
+import { asRecord, numberOr, parseJson, stringOr } from './parse-json.ts'
 
 function runKitCli(kitPath: string, args: string[]) {
   const res = spawnSync(process.execPath, [join(kitPath, 'bin', 'siso-kit.ts'), ...args], {
@@ -12,18 +13,18 @@ function runKitCli(kitPath: string, args: string[]) {
 
 function parseDoctorJson(stdout: string) {
   try {
-    const raw = JSON.parse(stdout) as { ok?: unknown; findings?: unknown }
-    if (typeof raw?.ok !== 'boolean' || !Array.isArray(raw.findings)) return null
-    const findings = raw.findings.map((f) => {
-      const r = f as { rule?: unknown; file?: unknown; line?: unknown; message?: unknown }
+    const { ok, findings: rows } = asRecord(parseJson(stdout))
+    if (typeof ok !== 'boolean' || !Array.isArray(rows)) return null
+    const findings = rows.map((f) => {
+      const r = asRecord(f)
       return {
-        rule: typeof r.rule === 'string' ? r.rule : 'unknown',
-        file: typeof r.file === 'string' ? r.file : '',
-        line: typeof r.line === 'number' ? r.line : 0,
-        message: typeof r.message === 'string' ? r.message : String(f),
+        rule: stringOr(r['rule'], 'unknown'),
+        file: stringOr(r['file'], ''),
+        line: numberOr(r['line'], 0),
+        message: stringOr(r['message'], String(f)),
       }
     })
-    return { ok: raw.ok, findings }
+    return { ok, findings }
   } catch {
     return null
   }
@@ -40,7 +41,7 @@ const sameSkills = (a?: readonly string[], b?: readonly string[]) =>
 
 export function inspectKit(
   kitPath: string, target: string, mode: Exclude<RunMode, 'apply'>, lock: KitLockState,
-  base: KitStep, opts: { name: string; role: KitRole; skills?: string[] },
+  base: KitStep, opts: { name: string; role: KitRole; skills?: string[] | undefined },
 ): { step: KitStep; issues: AdoptIssue[] } {
   const issues: AdoptIssue[] = []
   if (mode === 'check') {
@@ -80,18 +81,20 @@ export function inspectKit(
     ...(doc.status === 0 && parsed?.ok ? [] : [`doctor reported ${parsed?.findings.length ?? 'unparsed'} finding(s)`]),
   ]
   return {
-    step: { ...base, status: 'sync', detail: `would run siso-kit sync (${reasons.join('; ')})`, ...(parsed?.findings.length ? { findings: parsed.findings } : {}) },
+    step: { ...base, status: 'sync', detail: `would run siso-kit sync (${reasons.join('; ')})`,
+      ...(parsed?.findings.length ? { findings: parsed.findings } : {}) },
     issues,
   }
 }
 
 export function applyKit(
   kitPath: string, target: string, lock: KitLockState, base: KitStep,
-  opts: { name: string; role: KitRole; skills?: string[]; force?: boolean; noGit?: boolean },
+  opts: { name: string; role: KitRole; skills?: string[] | undefined; force?: boolean | undefined; noGit?: boolean | undefined },
 ): { step: KitStep; issues: AdoptIssue[] } {
   const issues: AdoptIssue[] = []
   const args = !lock.present
-    ? ['init', target, '--name', opts.name, '--role', opts.role, ...(opts.skills?.length ? ['--skills', opts.skills.join(',')] : []), ...(opts.noGit ? ['--no-git'] : [])]
+    ? ['init', target, '--name', opts.name, '--role', opts.role, ...(opts.skills?.length ? ['--skills', opts.skills.join(',')] : []),
+      ...(opts.noGit ? ['--no-git'] : [])]
     : ['sync', target, ...(opts.skills?.length ? ['--skills', opts.skills.join(',')] : []), ...(opts.force ? ['--force'] : [])]
   const run = runKitCli(kitPath, args)
   if (run.status !== 0) {

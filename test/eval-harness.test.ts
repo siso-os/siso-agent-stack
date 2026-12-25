@@ -16,6 +16,7 @@ import {
 } from '../src/eval-harness.ts'
 import { buildLeaderboard, loadPromptsCatalog, readReceipts } from '../src/prompt-os.ts'
 import { mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 const CLI = join(ROOT, 'bin', 'siso-eval.ts')
 const runCli = (args: string[], extraEnv: Record<string, string> = {}) =>
@@ -54,16 +55,16 @@ test('planted defects (secret leak, slop claim, blinded-eval leak word, vacuous 
 
   const rep = verifyEvalSuite(tmp)
   assert.equal(rep.ok, false)
-  const codes = rep.findings.map((f) => f.code)
-  assert.ok(codes.includes('LEAK'))
-  assert.ok(codes.includes('BS_UNSOURCED-MULTIPLIER'))
-  assert.ok(codes.includes('BLIND_LEAK'))
-  assert.ok(codes.includes('VACUOUS_CHECK'))
+  const codes = new Set(rep.findings.map((f) => f.code))
+  assert.ok(codes.has('LEAK'))
+  assert.ok(codes.has('BS_UNSOURCED-MULTIPLIER'))
+  assert.ok(codes.has('BLIND_LEAK'))
+  assert.ok(codes.has('VACUOUS_CHECK'))
 })
 
 test('buildArmPrompt builds bare control, composed Prompts OS brief, and harris-p10 token-budgeted brief', () => {
   const catalog = loadPromptsCatalog(ROOT)
-  const fx = loadEvalSuite(ROOT).byId.get('eval-08-token-budget-pacing')!
+  const fx = must(loadEvalSuite(ROOT).byId.get('eval-08-token-budget-pacing'))
   const bare = buildArmPrompt(catalog, fx, 'bare')
   assert.equal(bare.missionId, null)
   assert.deepEqual(bare.brickIds, [])
@@ -98,9 +99,9 @@ test('runAblation runs bare vs composed vs budgeted arms, computes deltas, and p
   })
 
   assert.equal(rep.schema, EVAL_ABLATION_SCHEMA)
-  const bare = rep.arms.find((a) => a.arm === 'bare')!
-  const comp = rep.arms.find((a) => a.arm === 'composed')!
-  const bud = rep.arms.find((a) => a.arm === 'budgeted')!
+  const bare = must(rep.arms.find((a) => a.arm === 'bare'))
+  const comp = must(rep.arms.find((a) => a.arm === 'composed'))
+  const bud = must(rep.arms.find((a) => a.arm === 'budgeted'))
   assert.equal(bare.passRate, 0)
   assert.equal(comp.passRate, 0.667)
   assert.equal(bud.passRate, 1)
@@ -112,7 +113,7 @@ test('runAblation runs bare vs composed vs budgeted arms, computes deltas, and p
   assert.equal(receipts.length, rep.receiptsRecorded)
   assert.ok(receipts.every((r) => r.baselineCompared === true))
   const lb = buildLeaderboard(loadPromptsCatalog(ROOT), receipts)
-  const row = lb.missions.find((m) => m.id === 'siso-harness-eval-ratchet')!
+  const row = must(lb.missions.find((m) => m.id === 'siso-harness-eval-ratchet'))
   assert.equal(row.status, 'proven')
 })
 
@@ -140,7 +141,7 @@ test('siso-eval CLI passes --schema, --self-test, list, verify, planted-check, e
   // Fresh unpatched sandbox must fail grade; applying goodCandidate passes grade
   const failGrade = runCli(['grade', 'eval-08-token-budget-pacing', '--dir', expJson.sandboxDir])
   assert.equal(failGrade.status, 1)
-  const fx = loadEvalSuite(ROOT).byId.get('eval-08-token-budget-pacing')!
+  const fx = must(loadEvalSuite(ROOT).byId.get('eval-08-token-budget-pacing'))
   writeFileSync(join(expJson.sandboxDir, fx.targetFile), fx.goodCandidate, 'utf8')
   const passGrade = runCli(['grade', 'eval-08-token-budget-pacing', '--dir', expJson.sandboxDir])
   assert.equal(passGrade.status, 0, passGrade.stderr)

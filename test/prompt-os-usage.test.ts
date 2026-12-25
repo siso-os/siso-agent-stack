@@ -19,6 +19,7 @@ import {
 } from '../src/prompt-os.ts'
 import { handleMessage } from '../src/spells-mcp.ts'
 import { mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 const CLI = join(ROOT, 'bin', 'siso-prompt.ts')
 const runCli = (args: string[], extraEnv: Record<string, string> = {}) =>
@@ -57,17 +58,17 @@ test('siso-prompt compose and spell_exec(compose) automatically append sanitized
 
   const rows = readUsage({ stateDir })
   assert.equal(rows.length, 2)
-  assert.equal(rows[0].schema, USAGE_SCHEMA)
-  assert.equal(rows[0].channel, 'cli')
-  assert.deepEqual(rows[0].missionIds, ['theo-ci-speed-wins'])
-  assert.ok(rows[0].brickIds.includes('gate-planted-bug-and-repro'))
-  assert.equal(rows[0].repo, 'acme-ci')
-  assert.equal(rows[0].charCount, cliComposed.chars)
+  assert.equal(must(rows[0]).schema, USAGE_SCHEMA)
+  assert.equal(must(rows[0]).channel, 'cli')
+  assert.deepEqual(must(rows[0]).missionIds, ['theo-ci-speed-wins'])
+  assert.ok(must(rows[0]).brickIds.includes('gate-planted-bug-and-repro'))
+  assert.equal(must(rows[0]).repo, 'acme-ci')
+  assert.equal(must(rows[0]).charCount, cliComposed.chars)
 
-  assert.equal(rows[1].channel, 'mcp')
-  assert.deepEqual(rows[1].missionIds, ['theo-slop-audit'])
-  assert.equal(rows[1].repo, 'acme-api')
-  assert.ok(rows[1].charCount > 100)
+  assert.equal(must(rows[1]).channel, 'mcp')
+  assert.deepEqual(must(rows[1]).missionIds, ['theo-slop-audit'])
+  assert.equal(must(rows[1]).repo, 'acme-api')
+  assert.ok(must(rows[1]).charCount > 100)
 })
 
 test('recordUsage rejects invalid channels and redacts secret-bearing repo values', () => {
@@ -137,8 +138,8 @@ test('siso-prompt usage and hub merge invocations, history scan, and receipts in
   assert.equal(rep.coverage.totalPrsShipped, 3)
   assert.equal(rep.coverage.overallWinRate, 1)
   assert.equal(rep.coverage.coverageLabel, '3 of 16 missions')
-  assert.equal(rep.missions[0].id, 'theo-ci-speed-wins')
-  assert.equal(rep.missions[0].status, 'proven')
+  assert.equal(must(rep.missions[0]).id, 'theo-ci-speed-wins')
+  assert.equal(must(rep.missions[0]).status, 'proven')
 
   // CLI usage --json + plain text
   const uJsonRes = runCli(['usage', '--state-dir', stateDir, '--history-dir', histDir, '--json'])

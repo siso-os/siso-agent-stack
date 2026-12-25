@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSy
 import { join } from 'node:path'
 import { MANAGED_MARKER, runBinSync } from '../src/bin-sync.ts'
 import { ROOT } from '../src/brand.ts'
-import { scrubbedEnv } from '../src/forge/forge-core.ts'
+import { scrubbedEnv } from '../src/forge/forge-abi.ts'
 import { cleanupTmp, mkTmp } from './helpers.ts'
 
 after(cleanupTmp)
@@ -34,7 +34,8 @@ test('siso-bin-sync --dry-run plans without mutating disk, --apply creates execu
   writeFileSync(bakFile, 'stale backup')
   symlinkSync('/nonexistent/dangling/bin', danglingLink)
   const retired = join(target, 'siso-owner-sync') // a managed shim whose command was retired
-  writeFileSync(retired, `#!/usr/bin/env bash\n${MANAGED_MARKER}\n# source: /nonexistent/bin/siso-owner-sync\nexec /nonexistent/bin/siso-owner-sync "$@"\n`, { mode: 0o755 })
+  writeFileSync(retired, `#!/usr/bin/env bash\n${MANAGED_MARKER}\n# source: /nonexistent/bin/siso-owner-sync\nexec /nonexistent/bin/siso-owner-sync "$@"\n`,
+    { mode: 0o755 })
 
   // 1. Dry-run must NOT mutate anything
   const dry = runBinSync({ targetDir: target, extraRepos: [extra], apply: false, pruneBak: true })

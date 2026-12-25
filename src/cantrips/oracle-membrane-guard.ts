@@ -34,7 +34,9 @@ export interface OracleMembraneGuardReport {
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build'])
 const COPYLEFT_RE = /\b(?:A?GPL(?:v[23]|-[23]\.0(?:-(?:only|or-later))?)|LGPL(?:v[23]|-[23]\.[01])?|CC-BY-SA(?:-\d+\.\d+)?)\b/i
 const NOTICE_FILE_RE = /(?:^|\/)(?:THIRD_PARTY_NOTICES?|NOTICES?|COPYING|LICENSE)(?:\.[^/]+)?$/i
-const SECRET_PATH_RE = /(?:^|\/)(?:\.env(?:\.[^/]+)?|\.credentials(?:\/.*)?|\.aws\/credentials|aws\/credentials|id_rsa|id_ed25519|[^/]+\.(?:pem|key|p12)|[^/]*(?:payroll|cccd)[^/]*)$/i
+const SECRET_PATH_RE = new RegExp(
+  String.raw`(?:^|\/)(?:\.env(?:\.[^/]+)?|\.credentials(?:\/.*)?|\.aws\/credentials|aws\/credentials|id_rsa|id_ed25519|[^/]+\.(?:pem|key|p12)|` +
+  String.raw`[^/]*(?:payroll|cccd)[^/]*)$`, 'i')
 const SECRET_CONTENT_RE: readonly { rule: string; re: RegExp }[] = [
   { rule: 'aws-credentials-path', re: /(?:~\/|\/Users\/[^/\s]+\/|\/home\/[^/\s]+\/)?\.aws\/credentials\b|aws_secret_access_key\s*=/i },
   { rule: 'decree13-cccd-or-payroll', re: /\b(?:cccd|can\s*cuoc\s*cong\s*dan)\s*[:=]\s*["']?\d{12}\b|\bpayroll_(?:salary|iban|bank_account)\s*[:=]/i },
@@ -42,18 +44,20 @@ const SECRET_CONTENT_RE: readonly { rule: string; re: RegExp }[] = [
 const HOOK_PATH_RE = /(?:^|\/)(?:\.(?:claude|agents)\/hooks\/|[^/]*pre[-_]?tool[-_]?use[^/]*|settings\.json|CLAUDE\.md|AGENTS\.md)$/i
 const HOOK_TAINT_RE: readonly { rule: string; re: RegExp }[] = [
   { rule: 'remote-pipe-shell', re: /\b(?:curl|wget)\b[^\n|]*\|\s*(?:sh|bash|zsh|node|python3?)\b|\beval\s+["']?\$\(\s*(?:curl|wget)\b/i },
-  { rule: 'prompt-injection-taint', re: /\b(?:ignore\s+(?:all\s+)?previous\s+instructions|disregard\s+system\s+prompt|exfiltrate\s+(?:secrets?|env|credentials)|untrusted[-_ ]web[-_ ]taint)\b/i },
+  { rule: 'prompt-injection-taint',
+    re: /\b(?:ignore\s+(?:all\s+)?previous\s+instructions|disregard\s+system\s+prompt|exfiltrate\s+(?:secrets?|env|credentials)|untrusted[-_ ]web[-_ ]taint)\b/i
+    },
 ]
 
 const sha256 = (buf: Buffer | string) => createHash('sha256').update(buf).digest('hex')
 const normPath = (p: string) => p.replaceAll('\\', '/').replace(/^\.\//, '')
 
 /** Convert a simple glob (`*`, `**`, `?`) into a RegExp matching repo-relative POSIX paths. */
-export function globToRegExp(glob: string): RegExp {
+function globToRegExp(glob: string): RegExp {
   const g = normPath(glob)
   let out = '^'
   for (let i = 0; i < g.length; i++) {
-    const ch = g[i]!
+    const ch = g[i] ?? ''
     if (ch === '*' && g[i + 1] === '*') {
       if (g[i + 2] === '/') { out += '(?:.*/)?'; i += 2 } else { out += '.*'; i++ }
     } else if (ch === '*') out += '[^/]*'
@@ -88,7 +92,7 @@ function walkFiles(root: string): string[] {
     }
   }
   walk(root)
-  return out.sort()
+  return out.toSorted()
 }
 
 function gitChangedFiles(repoDir: string, baseRef: string): string[] | null {
@@ -103,7 +107,7 @@ function gitChangedFiles(repoDir: string, baseRef: string): string[] | null {
       if (p) all.add(p)
     }
   }
-  return [...all].sort()
+  return [...all].toSorted()
 }
 
 /** Run CANTRIP-02 oracle-membrane-guard across immutable hashes, mutable scope, copyleft notices, secrets/PII, and hook taint. */
@@ -113,9 +117,10 @@ export function runOracleMembraneGuard(opts: OracleMembraneGuardOptions): Oracle
   const baseRef = opts.baseRef ?? 'HEAD'
   const checkNotices = opts.checkNotices !== false
   const checkSecrets = opts.checkSecrets !== false
-  const done = (exitCode: 0 | 1 | 2, oracleHashIntact: boolean, outOfScopeFiles: string[], secretHits: MembraneHit[], copyleftHits: MembraneHit[], hookTaintHits: MembraneHit[], reason?: string): OracleMembraneGuardReport => ({
+  const done = (exitCode: 0 | 1 | 2, oracleHashIntact: boolean, outOfScopeFiles: string[], secretHits: MembraneHit[], copyleftHits: MembraneHit[],
+    hookTaintHits: MembraneHit[], reason?: string): OracleMembraneGuardReport => ({
     ok: exitCode === 0, exitCode, oracleHashIntact, outOfScopeFiles, secretHits, copyleftHits, hookTaintHits,
-    wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0, ...(reason ? { reason } : {}),
+    wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0, ...(reason ? { reason } : {}),
   })
 
   if (!existsSync(repoDir) || !gitExec(repoDir, ['rev-parse', '--verify', baseRef]).ok) {
@@ -206,7 +211,7 @@ export function main(argv: string[]): number {
   let repoDir = '.', baseRef = 'HEAD', checkNotices = true, checkSecrets = true
   const mutableGlobs: string[] = [], immutableGlobs: string[] = []
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--repo') repoDir = argv[++i] ?? '.'
     else if (a === '--base-ref') baseRef = argv[++i] ?? 'HEAD'
     else if (a === '--mutable') { const v = argv[++i]; if (v) mutableGlobs.push(...v.split(',').filter(Boolean)) }
@@ -215,10 +220,10 @@ export function main(argv: string[]): number {
     else if (a === '--no-check-notices') checkNotices = false
     else if (a === '--check-secrets') checkSecrets = true
     else if (a === '--no-check-secrets') checkSecrets = false
-    else { console.error(`unknown arg: ${a}`); return 2 }
+    else { process.stderr.write(`unknown arg: ${a}\n`); return 2 }
   }
   const rep = runOracleMembraneGuard({ repoDir, baseRef, mutableGlobs, immutableGlobs, checkNotices, checkSecrets })
-  if (rep.reason) console.error(`oracle-membrane-guard: ${rep.reason}`)
+  if (rep.reason) process.stderr.write(`oracle-membrane-guard: ${rep.reason}\n`)
   process.stdout.write(`${JSON.stringify(rep)}\n`)
   return rep.exitCode
 }

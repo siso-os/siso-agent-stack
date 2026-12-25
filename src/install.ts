@@ -108,8 +108,7 @@ export function plan(root: string, target: string, mode: Mode, force: boolean): 
 
 export function receiptFor(version: string, mode: Mode, actions: Action[]): Receipt {
   const files = actions.filter(x => x.kind !== 'remove').map(x => ({ path: x.rel, sha256: x.sha256 }))
-  files.sort((x, y) => x.path.localeCompare(y.path))
-  return { schema: 1, tool: 'siso-agent-stack', version, mode, files }
+  return { schema: 1, tool: 'siso-agent-stack', version, mode, files: files.toSorted((x, y) => x.path.localeCompare(y.path)) }
 }
 
 const stale = () => new Error('Install plan is stale or invalid. Plan the install again.')
@@ -174,6 +173,16 @@ export function apply(target: string, mode: Mode, version: string, actions: Acti
       else unlinkSync(dest)
     })
   }
+  const removeStaged = () => {
+    checkWork()
+    for (const [name, expected] of staged) {
+      const actual = inspect(work, name)
+      if (!actual) continue // Already restored.
+      if (!isDeepStrictEqual(actual, expected)) throw new Error(`Staged file changed. Inspect ${work}`)
+      unlinkSync(join(work, name))
+    }
+    rmdirSync(work)
+  }
   try {
     for (const x of changes) {
       if (x.kind === 'remove') publish(x.rel)
@@ -187,25 +196,16 @@ export function apply(target: string, mode: Mode, version: string, actions: Acti
     if (p.text !== text) publish(p.name, { type: 'file', hash: sha256(text) }, Buffer.from(text))
   } catch (cause) {
     const errors: unknown[] = []
-    for (const restore of undo.reverse()) {
+    for (const restore of undo.toReversed()) {
       try { restore() } catch (e) { errors.push(e) }
     }
     if (errors.length) {
       keep = true
-      throw new AggregateError([cause, ...errors], `Install rollback incomplete. Recover backups from ${work}`)
+      throw new AggregateError([cause, ...errors], `Install rollback incomplete. Recover backups from ${work}`, { cause })
     }
     throw cause
   } finally {
-    if (!keep) {
-      checkWork()
-      for (const [name, expected] of staged) {
-        const actual = inspect(work, name)
-        if (!actual) continue // Already restored.
-        if (!isDeepStrictEqual(actual, expected)) throw new Error(`Staged file changed. Inspect ${work}`)
-        unlinkSync(join(work, name))
-      }
-      rmdirSync(work)
-    }
+    if (!keep) removeStaged()
   }
   return receipt
 }

@@ -4,66 +4,17 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
-  assertCrossVendor, checkTitheBudget, defaultFamiliarPolicy, execInMembrane, findCantripCandidates,
+  checkTitheBudget, execInMembrane, findCantripCandidates,
   loadFamiliarPolicy, recordCycleSpend, recordPrOutcome, recordTraceStep, renderFamiliarReport,
-  runPreflight, scanObjectives, snapshotOracles, verifyScarVaccine, type OracleSnapshot,
+  runPreflight, scanObjectives, snapshotOracles, verifyScarVaccine, parseOracleSnapshot,
 } from '../src/familiar.ts'
 import {
-  emitError, parseFiniteNum, parseIntVal, runGuardCheckCli, runInstallWorkflowCli, runShipPrCli, runSyncOutcomesCli,
+  emitError, parseFiniteNum, parseIntVal, runGuardCheckCli, runInitCli, runInstallWorkflowCli, runShipPrCli, runSyncOutcomesCli,
 } from '../src/familiar-cli-ops.ts'
+import { has, many, one, parse, USAGE } from '../src/familiar-cli-args.ts'
 import { emitEvidenceEcho, evaluateStewardWake } from '../src/spell-observe.ts'
-
-const USAGE = `usage: siso-familiar init <repo> [--author-instance <id> --author-model <m> --author-vendor <v>] [--judge-instance <id> --judge-model <m> --judge-vendor <v>] [--force]
-       siso-familiar preflight <repo> [--lane-used-pct <n>] [--open-prs <n>] [--allow-local-head] [--allow-deflation-only] [--idempotent-scratch] [--scratch-base <dir> --run-id <id> --worker-id <id>] [--json]
-       siso-familiar radar <repo> [--min-emv <n>] [--no-verify-probe] [--no-gh] [--json]
-       siso-familiar snapshot <repo> --out <snapshot.json>
-       siso-familiar guard-check <repo> --snapshot <snapshot.json> [--changed <rel> ...] [--author <v> --judge <v>] [--receipt <file>] [--json]
-       siso-familiar exec <repo> --snapshot <snapshot.json> --scratch <dir> [--allow-net] [--allow-host-fallback] [--json] -- <cmd...>
-       siso-familiar ship-pr <worktree> --repo <mainRepo> --run-id <id> --meta <meta.json> [--draft] [--kind <work|tithe>] [--label <l> ...] [--tokens <n>] [--json]
-       siso-familiar sync-outcomes <repo> [--json]
-       siso-familiar echo <repo> --spell <id> [--severity <normal|scar>] (--exit-code <1..255> | --trace-sha <hex64> | --metric-delta <n>)
-       siso-familiar trace <repo> --run <id> --step <name> --tool <t> --side-effect <none|reversible|irreversible> --exit <n> [--duration-ms <n>]
-       siso-familiar cantrips <repo> [--min-runs <n>] [--json]
-       siso-familiar tithe-check <repo> --tokens <n> [--spell <id>] [--record-wake] [--json]
-       siso-familiar record-spend <repo> --cycle <id> --kind <work|tithe> --tokens <n> [--self-pr]
-       siso-familiar record-outcome <repo> --pr <url> --category <cat> --dir <d> --outcome <merged|closed>
-       siso-familiar vaccine-check <vaccine.json> [--json]
-       siso-familiar install-workflow --repo <path> [--out <~/.t3/workflows/familiar.ts>] [--environment <id>] [--scratch-base <dir>] [--dry-run]`
-
-const VALUE_FLAGS = new Set([
-  '--author-instance', '--author-model', '--author-vendor', '--judge-instance', '--judge-model', '--judge-vendor',
-  '--lane-used-pct', '--open-prs', '--scratch-base', '--run-id', '--worker-id', '--min-emv', '--out', '--snapshot',
-  '--changed', '--author', '--judge', '--receipt', '--scratch', '--run', '--step', '--tool', '--side-effect', '--exit',
-  '--duration-ms', '--min-runs', '--tokens', '--spell', '--cycle', '--kind', '--pr', '--category', '--dir', '--outcome',
-  '--repo', '--environment', '--nightly-at', '--tithe-at', '--severity', '--exit-code', '--trace-sha', '--metric-delta',
-  '--meta', '--label',
-])
-const BOOL_FLAGS = new Set([
-  '--force', '--allow-local-head', '--allow-deflation-only', '--idempotent-scratch', '--no-verify-probe', '--no-gh',
-  '--draft', '--json', '--allow-net', '--allow-host-fallback', '--self-pr', '--record-wake', '--dry-run', '--help', '-h',
-])
-
-function parse(argv: string[]): { pos: string[]; flags: Map<string, string[]>; restCmd: string[] } | string {
-  const pos: string[] = [], flags = new Map<string, string[]>(), restCmd: string[] = []
-  let afterDash = false
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (afterDash) { restCmd.push(a); continue }
-    if (a === '--') { afterDash = true; continue }
-    if (VALUE_FLAGS.has(a)) {
-      const v = argv[++i]
-      if (v === undefined) return `${a} needs a value`
-      flags.set(a, [...(flags.get(a) ?? []), v])
-    } else if (BOOL_FLAGS.has(a)) flags.set(a, ['true'])
-    else if (a.startsWith('-')) return `unknown argument: ${a}`
-    else pos.push(a)
-  }
-  return { pos, flags, restCmd }
-}
-
-const one = (f: Map<string, string[]>, k: string) => f.get(k)?.at(-1)
-const many = (f: Map<string, string[]>, k: string) => f.get(k) ?? []
-const has = (f: Map<string, string[]>, k: string) => f.has(k)
+import { parseJson } from '../src/parse-json.ts'
+import { must } from '../src/must.ts'
 
 export function main(argv: string[]): number {
   const parsed = parse(argv)
@@ -77,32 +28,22 @@ export function main(argv: string[]): number {
     switch (cmd) {
       case 'init': {
         if (rest.length !== 1) { console.error(USAGE); return 2 }
-        const dest = join(resolve(rest[0]), '.familiar', 'policy.json')
-        if (existsSync(dest) && !has(flags, '--force')) { console.error(`REFUSED: ${dest} already exists (pass --force)`); return 1 }
-        const d = defaultFamiliarPolicy()
-        const policy = defaultFamiliarPolicy({
-          lanes: {
-            author: { ...d.lanes.author, instanceId: one(flags, '--author-instance') ?? d.lanes.author.instanceId, model: one(flags, '--author-model') ?? d.lanes.author.model, vendor: one(flags, '--author-vendor') ?? d.lanes.author.vendor },
-            judge: { ...d.lanes.judge, instanceId: one(flags, '--judge-instance') ?? d.lanes.judge.instanceId, model: one(flags, '--judge-model') ?? d.lanes.judge.model, vendor: one(flags, '--judge-vendor') ?? d.lanes.judge.vendor },
-          },
-        })
-        const xv = assertCrossVendor(policy.lanes.author.vendor, policy.lanes.judge.vendor)
-        if (!xv.ok) { console.error(`REFUSED: ${xv.error}`); return 1 }
-        mkdirSync(dirname(dest), { recursive: true })
-        writeFileSync(dest, `${JSON.stringify(policy, null, 2)}\n`)
-        console.log(`initialized ${dest} (author=${policy.lanes.author.instanceId}/${xv.authorFamily}, judge=${policy.lanes.judge.instanceId}/${xv.judgeFamily})`)
-        return 0
+        const lane = (role: 'author' | 'judge') =>
+          ({ instanceId: one(flags, `--${role}-instance`), model: one(flags, `--${role}-model`), vendor: one(flags, `--${role}-vendor`) })
+        return runInitCli(resolve(must(rest[0])), { force: has(flags, '--force'), author: lane('author'), judge: lane('judge') })
       }
       case 'preflight': {
         if (rest.length !== 1) { console.error(USAGE); return 2 }
         const laneUsedPct = parseFiniteNum(one(flags, '--lane-used-pct'), '--lane-used-pct')
         const openPrs = parseIntVal(one(flags, '--open-prs'), '--open-prs')
         if (laneUsedPct === null || openPrs === null) return 2
-        const loaded = loadFamiliarPolicy(resolve(rest[0]))
-        if (!loaded.ok || !loaded.policy) return emitError(asJson, { ok: false, blockers: loaded.errors, warnings: [], scratchDir: null }, `REFUSED policy: ${loaded.errors.join('; ')}`)
-        const res = runPreflight(resolve(rest[0]), loaded.policy, {
+        const loaded = loadFamiliarPolicy(resolve(must(rest[0])))
+        if (!loaded.ok || !loaded.policy) return emitError(asJson, { ok: false, blockers: loaded.errors, warnings: [], scratchDir: null },
+          `REFUSED policy: ${loaded.errors.join('; ')}`)
+        const res = runPreflight(resolve(must(rest[0])), loaded.policy, {
           laneUsedPct, openPrs, allowLocalHead: has(flags, '--allow-local-head'), allowDeflationOnly: has(flags, '--allow-deflation-only'),
-          idempotentScratch: has(flags, '--idempotent-scratch'), scratchBase: one(flags, '--scratch-base'), runId: one(flags, '--run-id'), workerId: one(flags, '--worker-id'),
+          idempotentScratch: has(flags, '--idempotent-scratch'), scratchBase: one(flags, '--scratch-base'), runId: one(flags, '--run-id'),
+            workerId: one(flags, '--worker-id'),
         })
         if (asJson) console.log(JSON.stringify(res, null, 2))
         else console.log(res.ok ? `preflight: OK (${res.warnings.length} warning(s))` : `preflight: BLOCKED (${res.blockers.join('; ')})`)
@@ -112,21 +53,24 @@ export function main(argv: string[]): number {
         if (rest.length !== 1) { console.error(USAGE); return 2 }
         const minEmv = parseFiniteNum(one(flags, '--min-emv'), '--min-emv')
         if (minEmv === null) return 2
-        const loaded = loadFamiliarPolicy(resolve(rest[0]))
-        if (!loaded.ok || !loaded.policy) return emitError(asJson, { status: 'quiet-settle', objective: null, candidates: [], quietReason: `policy refused: ${loaded.errors.join('; ')}` }, `REFUSED policy: ${loaded.errors.join('; ')}`)
-        const res = scanObjectives(resolve(rest[0]), loaded.policy, {
+        const loaded = loadFamiliarPolicy(resolve(must(rest[0])))
+        if (!loaded.ok || !loaded.policy) return emitError(asJson, { status: 'quiet-settle', objective: null, candidates: [],
+          quietReason: `policy refused: ${loaded.errors.join('; ')}` }, `REFUSED policy: ${loaded.errors.join('; ')}`)
+        const res = scanObjectives(resolve(must(rest[0])), loaded.policy, {
           minEmv, runVerifyProbe: !has(flags, '--no-verify-probe'), includeGhIssues: !has(flags, '--no-gh'),
         })
         if (asJson) console.log(JSON.stringify(res, null, 2))
-        else console.log(res.status === 'selected' && res.objective ? `radar: SELECTED ${res.objective.id} (EMV=${res.objective.emv}) — ${res.objective.title}` : `radar: QUIET-SETTLE — ${res.quietReason}`)
+        else console.log(res.status === 'selected' && res.objective
+          ? `radar: SELECTED ${res.objective.id} (EMV=${res.objective.emv}) — ${res.objective.title}`
+          : `radar: QUIET-SETTLE — ${res.quietReason}`)
         return 0
       }
       case 'snapshot': {
         const outPath = one(flags, '--out')
         if (rest.length !== 1 || !outPath) { console.error(USAGE); return 2 }
-        const loaded = loadFamiliarPolicy(resolve(rest[0]))
+        const loaded = loadFamiliarPolicy(resolve(must(rest[0])))
         if (!loaded.ok || !loaded.policy) { console.error(`REFUSED policy: ${loaded.errors.join('; ')}`); return 1 }
-        const snap = snapshotOracles(resolve(rest[0]), loaded.policy.frozenPaths)
+        const snap = snapshotOracles(resolve(must(rest[0])), loaded.policy.frozenPaths)
         const dest = resolve(outPath)
         mkdirSync(dirname(dest), { recursive: true })
         writeFileSync(dest, `${JSON.stringify(snap, null, 2)}\n`)
@@ -136,13 +80,15 @@ export function main(argv: string[]): number {
       case 'guard-check': {
         const snapPath = one(flags, '--snapshot')
         if (rest.length !== 1 || !snapPath) { console.error(USAGE); return 2 }
-        return runGuardCheckCli({ repoDir: resolve(rest[0]), snapPath, extraChanged: many(flags, '--changed'), author: one(flags, '--author'), judge: one(flags, '--judge'), receiptPath: one(flags, '--receipt'), asJson })
+        return runGuardCheckCli({ repoDir: resolve(must(rest[0])), snapPath, extraChanged: many(flags, '--changed'), author: one(flags, '--author'),
+          judge: one(flags, '--judge'), receiptPath: one(flags, '--receipt'), asJson })
       }
       case 'exec': {
         const snapPath = one(flags, '--snapshot'), scratchDir = one(flags, '--scratch')
         if (rest.length !== 1 || !snapPath || !scratchDir || restCmd.length === 0) { console.error(USAGE); return 2 }
-        if (!existsSync(snapPath)) return emitError(asJson, { ok: false, exitCode: 1, error: `snapshot missing: ${snapPath}` }, `REFUSED: snapshot missing: ${snapPath}`)
-        const r = execInMembrane(resolve(rest[0]), JSON.parse(readFileSync(snapPath, 'utf8')) as OracleSnapshot, restCmd, {
+        if (!existsSync(snapPath)) return emitError(asJson, { ok: false, exitCode: 1, error: `snapshot missing: ${snapPath}` },
+          `REFUSED: snapshot missing: ${snapPath}`)
+        const r = execInMembrane(resolve(must(rest[0])), parseOracleSnapshot(readFileSync(snapPath, 'utf8')), restCmd, {
           scratchDir, allowNet: has(flags, '--allow-net'), allowHostFallback: has(flags, '--allow-host-fallback'),
         })
         if (asJson) console.log(JSON.stringify(r, null, 2))
@@ -153,22 +99,23 @@ export function main(argv: string[]): number {
         const mainRepo = one(flags, '--repo'), runId = one(flags, '--run-id'), metaPath = one(flags, '--meta')
         const kindRaw = one(flags, '--kind') ?? 'work'
         const tokens = parseIntVal(one(flags, '--tokens'), '--tokens')
-        if (rest.length !== 1 || !mainRepo || !runId || !metaPath || (kindRaw !== 'work' && kindRaw !== 'tithe') || tokens === null) { console.error(USAGE); return 2 }
+        if (rest.length !== 1 || !mainRepo || !runId || !metaPath || (kindRaw !== 'work' && kindRaw !== 'tithe') || tokens === null) { console.error(USAGE);
+          return 2 }
         return runShipPrCli({
-          worktreeDir: resolve(rest[0]), mainRepoDir: resolve(mainRepo), runId, metaPath: resolve(metaPath),
+          worktreeDir: resolve(must(rest[0])), mainRepoDir: resolve(mainRepo), runId, metaPath: resolve(metaPath),
           draft: has(flags, '--draft'), kind: kindRaw, extraLabels: many(flags, '--label'), tokens, asJson,
         })
       }
       case 'sync-outcomes': {
         if (rest.length !== 1) { console.error(USAGE); return 2 }
-        return runSyncOutcomesCli(resolve(rest[0]), asJson)
+        return runSyncOutcomesCli(resolve(must(rest[0])), asJson)
       }
       case 'echo': {
         const spellId = one(flags, '--spell')
         if (rest.length !== 1 || !spellId) { console.error(USAGE); return 2 }
         const exitCode = parseIntVal(one(flags, '--exit-code'), '--exit-code'), metricDelta = parseFiniteNum(one(flags, '--metric-delta'), '--metric-delta')
         if (exitCode === null || metricDelta === null) return 2
-        console.log(JSON.stringify(emitEvidenceEcho(join(resolve(rest[0]), '.siso', 'spell-observations.jsonl'), {
+        console.log(JSON.stringify(emitEvidenceEcho(join(resolve(must(rest[0])), '.siso', 'spell-observations.jsonl'), {
           id: spellId, severity: one(flags, '--severity') === 'scar' ? 'scar' : 'normal', exitCode, trace_sha: one(flags, '--trace-sha'), metricDelta,
         })))
         return 0
@@ -177,15 +124,16 @@ export function main(argv: string[]): number {
         const runId = one(flags, '--run'), step = one(flags, '--step'), tool = one(flags, '--tool')
         const sideEffect = one(flags, '--side-effect') as 'none' | 'reversible' | 'irreversible' | undefined
         const exitCode = parseIntVal(one(flags, '--exit'), '--exit'), durationMs = parseIntVal(one(flags, '--duration-ms'), '--duration-ms')
-        if (rest.length !== 1 || !runId || !step || !tool || !sideEffect || exitCode === undefined || exitCode === null || durationMs === null) { console.error(USAGE); return 2 }
-        console.log(JSON.stringify(recordTraceStep(resolve(rest[0]), { runId, step, tool, sideEffect, exitCode, durationMs: durationMs ?? 0 })))
+        if (rest.length !== 1 || !runId || !step || !tool || !sideEffect || exitCode === undefined || exitCode === null
+          || durationMs === null) { console.error(USAGE); return 2 }
+        console.log(JSON.stringify(recordTraceStep(resolve(must(rest[0])), { runId, step, tool, sideEffect, exitCode, durationMs: durationMs ?? 0 })))
         return 0
       }
       case 'cantrips': {
         if (rest.length !== 1) { console.error(USAGE); return 2 }
         const minRuns = parseIntVal(one(flags, '--min-runs'), '--min-runs')
         if (minRuns === null) return 2
-        const candidates = findCantripCandidates(resolve(rest[0]), minRuns ?? 3)
+        const candidates = findCantripCandidates(resolve(must(rest[0])), minRuns ?? 3)
         if (asJson) console.log(JSON.stringify({ candidates }, null, 2))
         else console.log(candidates.length ? candidates.map((c) => `cantrip-ready (${c.runs}): ${c.signature}`).join('\n') : 'cantrips: none ready yet')
         return 0
@@ -193,10 +141,12 @@ export function main(argv: string[]): number {
       case 'tithe-check': {
         const tokens = parseIntVal(one(flags, '--tokens'), '--tokens')
         if (rest.length !== 1 || tokens === undefined || tokens === null) { console.error(USAGE); return 2 }
-        const repoDir = resolve(rest[0]), loaded = loadFamiliarPolicy(repoDir)
-        if (!loaded.ok || !loaded.policy) return emitError(asJson, { ok: false, budget: { ok: false, reason: `policy refused: ${loaded.errors.join('; ')}`, remainingTitheTokens: 0 }, steward: { wake: false, echoes: 0 } }, `REFUSED policy: ${loaded.errors.join('; ')}`)
+        const repoDir = resolve(must(rest[0])), loaded = loadFamiliarPolicy(repoDir)
+        if (!loaded.ok || !loaded.policy) return emitError(asJson, { ok: false, budget: { ok: false, reason: `policy refused: ${loaded.errors.join('; ')}`,
+          remainingTitheTokens: 0 }, steward: { wake: false, echoes: 0 } }, `REFUSED policy: ${loaded.errors.join('; ')}`)
         const budget = checkTitheBudget(repoDir, loaded.policy, tokens)
-        const steward = evaluateStewardWake(join(repoDir, '.siso', 'spell-observations.jsonl'), join(repoDir, '.siso', 'steward-wakes.jsonl'), one(flags, '--spell') ?? 'familiar', {
+        const steward = evaluateStewardWake(join(repoDir, '.siso', 'spell-observations.jsonl'), join(repoDir, '.siso', 'steward-wakes.jsonl'),
+          one(flags, '--spell') ?? 'familiar', {
           minEchoes: loaded.policy.tithe.minEchoes, cooldownMs: loaded.policy.tithe.cooldownHours * 3_600_000, record: has(flags, '--record-wake') && budget.ok,
         })
         const ok = budget.ok && steward.wake
@@ -205,20 +155,21 @@ export function main(argv: string[]): number {
         return ok ? 0 : 1
       }
       case 'record-spend': {
-        const cycleId = one(flags, '--cycle'), kind = one(flags, '--kind') as 'work' | 'tithe' | undefined, tokens = parseIntVal(one(flags, '--tokens'), '--tokens')
+        const cycleId = one(flags, '--cycle'), kind = one(flags, '--kind') as 'work' | 'tithe' | undefined,
+          tokens = parseIntVal(one(flags, '--tokens'), '--tokens')
         if (rest.length !== 1 || !cycleId || !kind || tokens === undefined || tokens === null) { console.error(USAGE); return 2 }
-        console.log(JSON.stringify(recordCycleSpend(resolve(rest[0]), { cycleId, kind, tokens, selfPrOpened: has(flags, '--self-pr') })))
+        console.log(JSON.stringify(recordCycleSpend(resolve(must(rest[0])), { cycleId, kind, tokens, selfPrOpened: has(flags, '--self-pr') })))
         return 0
       }
       case 'record-outcome': {
         const prUrl = one(flags, '--pr'), category = one(flags, '--category'), outcome = one(flags, '--outcome') as 'merged' | 'closed' | undefined
         if (rest.length !== 1 || !prUrl || !category || !outcome) { console.error(USAGE); return 2 }
-        console.log(JSON.stringify(recordPrOutcome(resolve(rest[0]), { prUrl, category, dir: one(flags, '--dir') ?? '.', outcome })))
+        console.log(JSON.stringify(recordPrOutcome(resolve(must(rest[0])), { prUrl, category, dir: one(flags, '--dir') ?? '.', outcome })))
         return 0
       }
       case 'vaccine-check': {
-        if (rest.length !== 1 || !existsSync(rest[0])) { console.error(USAGE); return 2 }
-        const res = verifyScarVaccine(JSON.parse(readFileSync(rest[0], 'utf8')))
+        if (rest.length !== 1 || !existsSync(must(rest[0]))) { console.error(USAGE); return 2 }
+        const res = verifyScarVaccine(parseJson(readFileSync(must(rest[0]), 'utf8')))
         if (asJson) console.log(JSON.stringify(res, null, 2))
         else console.log(res.ok ? 'vaccine-check: PASS' : `vaccine-check: FAIL (${res.errors.join('; ')})`)
         return res.ok ? 0 : 1
@@ -226,7 +177,8 @@ export function main(argv: string[]): number {
       case 'install-workflow': {
         const repo = one(flags, '--repo')
         if (!repo) { console.error(`--repo <path> is required\n${USAGE}`); return 2 }
-        return runInstallWorkflowCli({ repo, out: one(flags, '--out'), environment: one(flags, '--environment'), scratchBase: one(flags, '--scratch-base'), nightlyAt: one(flags, '--nightly-at'), titheAt: one(flags, '--tithe-at'), dryRun: has(flags, '--dry-run') })
+        return runInstallWorkflowCli({ repo, out: one(flags, '--out'), environment: one(flags, '--environment'), scratchBase: one(flags, '--scratch-base'),
+          nightlyAt: one(flags, '--nightly-at'), titheAt: one(flags, '--tithe-at'), dryRun: has(flags, '--dry-run') })
       }
       default:
         console.error(`unknown command: ${cmd}\n${USAGE}`)

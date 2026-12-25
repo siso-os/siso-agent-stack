@@ -9,6 +9,7 @@ import { ROOT } from '../src/brand.ts'
 import { detectLocalVerifiers, evaluateCiStall, isPassiveCiWait, runPreToolHook, type RunnerFetcher } from '../src/ci-stall-guard.ts'
 import { REFRESH_HOOK_CMD, STALL_BASH_IF, STALL_HOOK_CMD, STALL_HOOK_MATCHER, STALL_WATCH_MATCHER, syncStallHooks } from '../src/ci-stall-hooks.ts'
 import { DEFAULT_MANUAL_REL, refreshFieldManualIfStale, renderFieldManual } from '../src/field-manual.ts'
+import { must } from '../src/must.ts'
 
 const mkDir = () => mkdtempSync(join(tmpdir(), 'siso-ci-stall-test-'))
 
@@ -79,7 +80,10 @@ test('runPreToolHook emits additionalContext JSON only on stalled passive wait a
     assert.ok(out)
     const parsed = JSON.parse(out)
     assert.equal(parsed.hookSpecificOutput.hookEventName, 'PreToolUse')
-    assert.match(parsed.hookSpecificOutput.additionalContext, /Never merge on red; if main is red, fix main first\. Green means GitHub's required checks passed on the exact head\. Verify locally meanwhile \(.*local-verify\.ts/)
+    assert.match(parsed.hookSpecificOutput.additionalContext,
+      new RegExp(
+        String.raw`Never merge on red; if main is red, fix main first\. Green means GitHub's required checks passed on the exact head\. Verify locall` +
+        String.raw`y meanwhile \(.*local-verify\.ts`))
 
     assert.equal(runPreToolHook('not-json', { fetcher: offline }), null)
     assert.equal(runPreToolHook(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'npm test' } }), { fetcher: offline }), null)
@@ -148,15 +152,16 @@ test('stall hook: Claude runs it for watch tools and gh-in-Bash only; Codex keep
     writeFileSync(claude, JSON.stringify(old))
     writeFileSync(codex, JSON.stringify(old))
     assert.equal(syncStallHooks({ homeDir: home, mode: 'apply' }).ok, true)
-    const stall = (f: string) => (JSON.parse(readFileSync(f, 'utf8')).hooks.PreToolUse as Array<{ matcher: string; hooks: Array<{ command: string; if?: string }> }>)
+    const stall = (f: string) => (JSON.parse(readFileSync(f, 'utf8')).hooks.PreToolUse as Array<{ matcher: string;
+      hooks: Array<{ command: string; if?: string }> }>)
       .filter((g) => g.hooks.some((h) => h.command === STALL_HOOK_CMD))
     const c = stall(claude)
     assert.deepEqual(c.map((g) => g.matcher), [STALL_WATCH_MATCHER, '^Bash$'])
-    assert.equal(c[0].hooks[0].if, undefined)
-    assert.equal(c[1].hooks[0].if, STALL_BASH_IF)
-    assert.ok(!c[0].matcher.includes('Bash'))
+    assert.equal(must(must(c[0]).hooks[0]).if, undefined)
+    assert.equal(must(must(c[1]).hooks[0]).if, STALL_BASH_IF)
+    assert.ok(!must(c[0]).matcher.includes('Bash'))
     assert.deepEqual(stall(codex).map((g) => g.matcher), [STALL_HOOK_MATCHER])
-    assert.equal(stall(codex)[0].hooks[0].if, undefined)
+    assert.equal(must(must(stall(codex)[0]).hooks[0]).if, undefined)
     assert.equal(syncStallHooks({ homeDir: home, mode: 'apply' }).counts.changed, 0) // stable after migration
     assert.equal(syncStallHooks({ homeDir: home, mode: 'remove' }).ok, true)
     assert.equal(stall(claude).length, 0)

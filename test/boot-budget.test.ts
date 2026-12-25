@@ -4,9 +4,12 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
+import { must } from '../src/must.ts'
 
 const boot = readFileSync(join(ROOT, 'AGENTS.stack.md'), 'utf8')
-const CORE = ['first-principles', '100x-roi', 'poteto-engineering', 'correct', 'showing-cool-demos', 'ui-design-bar', 'code-search', 'siso-client-birth', 'bedrock-hub', 'siso-deep-shard-audit', 'siso-audit-worker', 'attack-premise', 'blinded-eval', 'full-send', 'unslop', 'siso-speed-audit', 'handover', 'explain', 'output', 'siso-ui-hub', 'siso-software-hub']
+const CORE = ['first-principles', '100x-roi', 'poteto-engineering', 'correct', 'showing-cool-demos', 'ui-design-bar', 'code-search', 'siso-client-birth',
+  'bedrock-hub', 'siso-deep-shard-audit', 'siso-audit-worker', 'attack-premise', 'blinded-eval', 'full-send', 'unslop', 'siso-speed-audit', 'handover',
+    'explain', 'output', 'siso-ui-hub', 'siso-software-hub']
 
 test('AGENTS.stack.md is under 2048 bytes', () => {
   const bytes = statSync(join(ROOT, 'AGENTS.stack.md')).size
@@ -27,7 +30,7 @@ test('boot file states the bedrock vs agent-stack seam rule', () => {
 test('boot file links a vault that exists', () => {
   const link = boot.match(/\[vault\/README\.md\]\(([^)]+)\)/)
   assert.ok(link, 'vault link missing')
-  assert.ok(existsSync(join(ROOT, link[1])), `vault link ${link[1]} does not resolve`)
+  assert.ok(existsSync(join(ROOT, must(link[1]))), `vault link ${link[1]} does not resolve`)
 })
 
 test('design-bar.md stays at or under 50 lines', () => {
@@ -47,6 +50,7 @@ test('the example brief claims only what the repo measures', () => {
     if (line.startsWith('## ')) headingChecked = line.includes('[check')
     else if (line.startsWith('- ') && (headingChecked || line.includes('[check'))) checked++
   }
-  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen']
+  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen',
+    'sixteen']
   assert.match(card('Design bar').agents.toLowerCase(), new RegExp(`^${words[checked]} of its rule lines`))
 })

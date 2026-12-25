@@ -13,7 +13,8 @@ after(cleanupTmp)
 const BIN = join(ROOT, 'bin/cyto-showcase.ts')
 const BRIEF = join(ROOT, 'examples/acme-v3-brief.json')
 const brief = JSON.parse(readFileSync(BRIEF, 'utf8'))
-const run = (...args: string[]) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', env: { ...process.env, SISO_CREATOR_HASHES: '', CYTO_CREATOR_HASHES: '' } })
+const run = (...args: string[]) => spawnSync(process.execPath, [BIN, ...args],
+  { encoding: 'utf8', env: { ...process.env, SISO_CREATOR_HASHES: '', CYTO_CREATOR_HASHES: '' } })
 const count = (s: string, needle: string) => s.split(needle).length - 1
 
 const out = mkTmp('cyto-acme-')

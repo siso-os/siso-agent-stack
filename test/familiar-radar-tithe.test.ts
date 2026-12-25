@@ -28,6 +28,7 @@ import {
 import { initTempGitRepo } from './familiar-policy.test.ts'
 import { mkTmp } from './helpers.ts'
 import { codes, copySpells, edit, quiet } from './spells-helpers.ts'
+import { must } from '../src/must.ts'
 
 test('runPreflight enforces ORIGIN_REF_MISSING, STALE_CHECKOUT, NaN openPrs, atomic scratch, and headroom fail', () => {
   const repo = initTempGitRepo()
@@ -89,7 +90,7 @@ test('traces flag 3+ matching successful runs as cantrip-ready and ignore failed
   recordTraceStep(repo, { runId: 'r4', step: 'preflight', tool: 'siso-familiar', sideEffect: 'none', exitCode: 1 })
   const cantrips = findCantripCandidates(repo, 3)
   assert.equal(cantrips.length, 1)
-  assert.equal(cantrips[0].runs, 3)
+  assert.equal(must(cantrips[0]).runs, 3)
 })
 
 test('tithe ledger fails closed on corrupt/NaN/future rows, missing baseline, >5% cap, and self-PR cap', () => {
@@ -139,7 +140,7 @@ test('unified spell-observe handles null lines, normal Bedrock echoes, and never
   emitEvidenceEcho(obsLog, { id: 'familiar', severity: 'normal', trace_sha: 'a'.repeat(64) })
   const coalesced = coalesceObservations(obsLog)
   assert.equal(coalesced.skipped, 1)
-  assert.equal(coalesced.batches[0].count, 4)
+  assert.equal(must(coalesced.batches[0]).count, 4)
 
   assert.equal(evaluateStewardWake(obsLog, wakesLog, 'familiar', { nowMs: 1_000_000, depth: 1 }).wake, false)
   const w1 = evaluateStewardWake(obsLog, wakesLog, 'familiar', { nowMs: 1_000_000, record: true })

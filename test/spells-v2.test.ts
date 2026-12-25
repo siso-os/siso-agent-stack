@@ -21,7 +21,8 @@ const msgs = (m: unknown) => validateManifest(m, (m as { id: string }).id, TODAY
 
 // ---- schema unification ----
 test('tier accepts the canonical set and the Bedrock aliases, refuses anything else', () => {
-  for (const tier of ['T0-cantrip', 'T1-ritual', 'T2-high', 'T3-mythic', 'T1-incantation', 'T2-runic']) assert.deepEqual(msgs({ ...manifest(), tier }), [], tier)
+  for (const tier of ['T0-cantrip', 'T1-ritual', 'T2-high', 'T3-mythic', 'T1-incantation', 'T2-runic']) assert.deepEqual(msgs({ ...manifest(), tier }), [],
+    tier)
   assert.ok(msgs({ ...manifest(), tier: 'T9-bogus' }).includes('tier'))
 })
 
@@ -33,9 +34,9 @@ test('godQuestionIds accepts GQ, MGQ and PGQ and refuses other prefixes', () => 
 
 test('mana.promptMaxTokens is optional, positive and independent of maxTokens', () => {
   const base = manifest()
-  assert.deepEqual(msgs({ ...base, mana: { ...base.mana, promptMaxTokens: 650 } }), [])
-  assert.equal(base.mana.maxTokens > base.mana.promptMaxTokens, true)
-  for (const bad of [0, -1, 1.5, '650']) assert.ok(msgs({ ...base, mana: { ...base.mana, promptMaxTokens: bad } }).includes('mana'), String(bad))
+  assert.deepEqual(msgs({ ...base, mana: { ...base['mana'], promptMaxTokens: 650 } }), [])
+  assert.equal(base['mana']['maxTokens'] > base['mana']['promptMaxTokens'], true)
+  for (const bad of [0, -1, 1.5, '650']) assert.ok(msgs({ ...base, mana: { ...base['mana'], promptMaxTokens: bad } }).includes('mana'), String(bad))
 })
 
 // ---- dead steward wire: echo + steward-check ----
@@ -59,7 +60,8 @@ test('echo refuses prose-only evidence and steward-check stays asleep; scalar pr
 
 test('a scar echo wakes the steward immediately; bad usage exits 2', () => {
   const dir = mkTmp('siso-echo-'), log = join(dir, 'obs.jsonl')
-  assert.equal(cli(['echo', '--spell', 'correct', '--kind', 'scar', '--evidence', 'e', '--delta', 'd', '--correction-sha256', 'b'.repeat(64), '--log', log]).code, 0)
+  assert.equal(cli(['echo', '--spell', 'correct', '--kind', 'scar', '--evidence', 'e', '--delta', 'd', '--correction-sha256', 'b'.repeat(64), '--log', log])
+    .code, 0)
   const rep = JSON.parse(cli(['steward-check', 'correct', '--log', log, '--wakes', join(dir, 'w.jsonl'), '--json']).out)
   assert.deepEqual([rep.wake, rep.reason, rep.hasScar], [true, 'scar', true])
   assert.equal(cli(['echo', '--spell', 'correct']).code, 2)
@@ -83,7 +85,8 @@ test('two sources compiled into one target keep separate locks and never remove 
   assert.ok(existsSync(join(target, lockRelFor(a))))
   assert.equal(lockRelFor(b, { lockName: 'siso-ui-bank' }), '.siso/grimoire-siso-ui-bank.lock.json')
   assert.ok(existsSync(join(target, '.siso/grimoire-siso-ui-bank.lock.json')))
-  for (const id of ['superintelligence', 'familiar', 'oracle-membrane']) assert.ok(lstatSync(join(target, '.claude/skills', id, 'SKILL.md')).isSymbolicLink(), id)
+  for (const id of ['superintelligence', 'familiar', 'oracle-membrane']) assert.ok(lstatSync(join(target, '.claude/skills', id, 'SKILL.md')).isSymbolicLink(),
+    id)
   const res = compileSpells({ source: a, target, today: TODAY, grimoire: 'live-core', check: true })
   assert.equal(res.ok, true, JSON.stringify(res.findings))
 })
@@ -134,17 +137,17 @@ test('all 43 spells and 10 grimoires verify clean and every .ts file stays withi
   for (const id of ['chaos-and-cantrip', 'pantheon-council', 'oracle-membrane']) {
     const m = manifest(id)
     assert.equal(rep.spells.find((s) => s.id === id)?.lines as number <= 85, true, id)
-    assert.equal(m.evolution.recursionDepthLimit, 0)
+    assert.equal(m['evolution']['recursionDepthLimit'], 0)
   }
-  assert.equal(manifest('oracle-membrane').evolution.promotionPolicy, 'human-or-meta-gate')
-  assert.equal(manifest('chaos-and-cantrip').compilesToCantrip, true)
-  assert.equal(manifest('superintelligence').version, '2.0.0')
+  assert.equal(manifest('oracle-membrane')['evolution']['promotionPolicy'], 'human-or-meta-gate')
+  assert.equal(manifest('chaos-and-cantrip')['compilesToCantrip'], true)
+  assert.equal(manifest('superintelligence')['version'], '2.0.0')
   assert.equal(rep.spells.find((s) => s.id === 'superintelligence')?.lines as number <= 90, true)
-  const live = readJson(join(ROOT, 'grimoires/live-core.json')).spells
-  assert.deepEqual([...live].sort(), ['bullshit-detector', 'familiar', 'oracle-membrane', 'siso-poteto-mode', 'spell-evolve', 'superintelligence'])
+  const live = readJson(join(ROOT, 'grimoires/live-core.json'))['spells']
+  assert.deepEqual([...live].toSorted(), ['bullshit-detector', 'familiar', 'oracle-membrane', 'siso-poteto-mode', 'spell-evolve', 'superintelligence'])
   for (const id of ALL_SPELLS) {
-    const c = manifest(id).counterspell
-    assert.equal(/^evals\/|packages\//.test(c.machineGate + c.falsifierCmd), false, `${id} keeps no dead evals/ or packages/ path`)
+    const c = manifest(id)['counterspell']
+    assert.equal(/^evals\/|packages\//.test(c['machineGate'] + c['falsifierCmd']), false, `${id} keeps no dead evals/ or packages/ path`)
   }
 })
 

@@ -12,7 +12,7 @@ import { TODAY, quiet } from './spells-helpers.ts'
 test('scrubbedEnv deletes NODE_TEST_CONTEXT while preserving other vars', () => {
   const env = scrubbedEnv({ NODE_TEST_CONTEXT: 'child-v8', SISO_KEEP: '1' })
   assert.equal('NODE_TEST_CONTEXT' in env, false)
-  assert.equal(env.SISO_KEEP, '1')
+  assert.equal(env['SISO_KEEP'], '1')
 })
 
 test('CANTRIP-01 passes on a real validator with valid + planted-defect fixtures and non-empty targets', () => {
@@ -81,14 +81,18 @@ test('negative control 3: broken nested node --test catches failure even when NO
   const dir = mkTmp('siso-stg-nested-')
   const fixtures = join(dir, 'fixtures')
   mkdirSync(fixtures)
-  writeFileSync(join(fixtures, 'valid.test.mjs'), "import test from 'node:test'; import assert from 'node:assert/strict'; test('ok', () => assert.equal(1, 1));\n")
-  writeFileSync(join(fixtures, 'defect.test.mjs'), "import test from 'node:test'; import assert from 'node:assert/strict'; test('fail', () => assert.equal(1, 2));\n")
-  writeFileSync(join(dir, 'broken-target.test.mjs'), "import test from 'node:test'; import assert from 'node:assert/strict'; test('target fail', () => assert.equal('a', 'b'));\n")
+  writeFileSync(join(fixtures, 'valid.test.mjs'),
+    "import test from 'node:test'; import assert from 'node:assert/strict'; test('ok', () => assert.equal(1, 1));\n")
+  writeFileSync(join(fixtures, 'defect.test.mjs'),
+    "import test from 'node:test'; import assert from 'node:assert/strict'; test('fail', () => assert.equal(1, 2));\n")
+  writeFileSync(join(dir, 'broken-target.test.mjs'),
+    "import test from 'node:test'; import assert from 'node:assert/strict'; test('target fail', () => assert.equal('a', 'b'));\n")
 
   // Run via CLI subprocess with NODE_TEST_CONTEXT=child-v8 explicitly injected!
   const res = spawnSync(
     'node',
-    [join(ROOT, 'src/cantrips/self-test-gate.ts'), '--validator', 'node --test', '--fixtures', fixtures, '--target-glob', 'broken-target.test.mjs', '--cwd', dir],
+    [join(ROOT, 'src/cantrips/self-test-gate.ts'), '--validator', 'node --test', '--fixtures', fixtures, '--target-glob', 'broken-target.test.mjs', '--cwd',
+      dir],
     { encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: 'child-v8' } },
   )
   assert.equal(res.status, 1)

@@ -1,6 +1,6 @@
 ---
 name: familiar
-description: Run or audit Familiar v1, the T3-native autonomous codebase autopilot with real engineering probes, oracle monotonicity, cross-vendor judging, real PR shipping, and a real <=10% tithe.
+description: Run or audit Familiar v1, the T3-native autonomous codebase autopilot with real engineering probes, oracle monotonicity, cross-vendor judging, real PR shipping, and a real `<=10%` tithe.
 school: meta-magic
 tier: T1-ritual
 reviewBy: 2027-03-14

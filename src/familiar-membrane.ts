@@ -5,6 +5,7 @@ import { join, relative, resolve } from 'node:path'
 import { scanText } from './bullshit-detector.ts'
 import { DEFAULT_FROZEN_PATTERNS, isAppendOnlyTestPath, isFrozenPath, normalizeRelPath } from './familiar-policy.ts'
 import { scanForLeaks } from './leak.ts'
+import { isRecord, isStringArray, parseJson } from './parse-json.ts'
 
 export const ORACLE_SNAPSHOT_SCHEMA = 'siso.familiar.oracle-snapshot/1'
 
@@ -51,7 +52,7 @@ export function listRepoEntries(repoDir: string): { files: string[]; symlinks: s
     }
   }
   walk(root)
-  return { files: files.sort(), symlinks: symlinks.sort() }
+  return { files: files.toSorted(), symlinks: symlinks.toSorted() }
 }
 
 export const listRepoFiles = (repoDir: string): string[] => listRepoEntries(repoDir).files
@@ -69,7 +70,7 @@ function snapshotGitMeta(repoDir: string): Record<string, string> {
   if (lstatSync(cfg, { throwIfNoEntry: false })?.isFile()) out['.git/config'] = sha256Bytes(readFileSync(cfg))
   const hooksDir = join(gitPath, 'hooks')
   if (lstatSync(hooksDir, { throwIfNoEntry: false })?.isDirectory()) {
-    for (const name of readdirSync(hooksDir).sort()) {
+    for (const name of readdirSync(hooksDir).toSorted()) {
       const hAbs = join(hooksDir, name)
       const hSt = lstatSync(hAbs)
       if (hSt.isFile()) out[`.git/hooks/${name}`] = sha256Bytes(readFileSync(hAbs))
@@ -112,12 +113,25 @@ export function validateNewTestFile(relPath: string, content: string): GuardViol
 }
 
 /** Verify oracle monotonicity: existing tests/guards stay SHA-256 immutable; new valid regression tests allowed when allowNewTests !== false. */
+/** Narrow a snapshot file read back from disk; a truncated or hand-edited one is refused here. */
+export function assertOracleSnapshot(value: unknown): asserts value is OracleSnapshot {
+  if (!isRecord(value) || !isRecord(value['files']) || !isRecord(value['gitMeta']) || !isStringArray(value['frozenPatterns'])) {
+    throw new Error('oracle snapshot needs files, gitMeta and frozenPatterns')
+  }
+}
+
+export function parseOracleSnapshot(text: string): OracleSnapshot {
+  const snapshot = parseJson(text)
+  assertOracleSnapshot(snapshot)
+  return snapshot
+}
+
 export function verifyOracleMembrane(
   repoDir: string,
   snapshot: OracleSnapshot,
   changedFiles: readonly string[] = [],
   frozenPatterns: readonly string[] = snapshot.frozenPatterns,
-  opts: { allowNewTests?: boolean } = {},
+  opts: { allowNewTests?: boolean | undefined } = {},
 ): { ok: boolean; violations: GuardViolation[]; acceptedNewTests: string[] } {
   const root = resolve(repoDir)
   const violations: GuardViolation[] = []
@@ -129,7 +143,8 @@ export function verifyOracleMembrane(
     if (isFrozenPath(rel, frozenPatterns)) current[rel] = sha256Bytes(readFileSync(join(root, rel)))
   }
   const classify = (p: string): 'SELF_GUARD_TAMPER' | 'ORACLE_TAMPER' =>
-    /(?:\.familiar|\.siso|\.agents\/hooks|\.github\/workflows|\.git\/|CODEOWNERS|guard|tithe|familiar.*\.ts|package\.json|enforcement-locks|prove-anti-forge)/i.test(p)
+    /(?:\.familiar|\.siso|\.agents\/hooks|\.github\/workflows|\.git\/|CODEOWNERS|guard|tithe|familiar.*\.ts|package\.json|enforcement-locks|prove-anti-forge)/i
+      .test(p)
       ? 'SELF_GUARD_TAMPER'
       : 'ORACLE_TAMPER'
 
@@ -142,7 +157,8 @@ export function verifyOracleMembrane(
     const nowHash = current[rel]
     if (nowHash === undefined) violations.push({ code: classify(rel), path: rel, detail: 'frozen oracle/guard file was deleted' })
     else if (nowHash !== oldHash) {
-      violations.push({ code: classify(rel), path: rel, detail: `frozen oracle/guard file digest changed (${oldHash.slice(0, 12)} -> ${nowHash.slice(0, 12)})` })
+      violations.push({ code: classify(rel), path: rel, detail: `frozen oracle/guard file digest changed (${oldHash.slice(0, 12)} -> ${nowHash.slice(0, 12)})` }
+      )
     }
   }
   const acceptedSet = new Set<string>()
@@ -185,9 +201,18 @@ export function verifyOracleMembrane(
 const UNSAFE_RULES: readonly { rule: string; re: RegExp }[] = [
   { rule: 'destructive-rm', re: /\brm\b[^\n]{0,60}(?:-[a-zA-Z]*[rf][a-zA-Z]*\s+)+(?:--\s+)?(?:\/(?:\s|$|\*)|~|"\$\{?HOME\}?"|\$\{?HOME\}?\b)/ },
   { rule: 'destructive-disk', re: /\b(?:mkfs(?:\.[a-z0-9]+)?|dd\s+if=.*of=\/dev\/|:\(\)\s*\{\s*:\|:\s*&\s*\}\s*;:)/ },
-  { rule: 'remote-pipe-exec', re: /\b(?:curl|wget)\b[^\n|]*\|\s*(?:\/[^\s]+\/)?(?:env\s+)?(?:sh|bash|zsh|python3?|node)\b|\b(?:sh|bash|zsh)\s+<\(\s*(?:curl|wget)\b|\beval\s+["']?\$\(\s*(?:curl|wget)\b|\bbase64\s+(?:-d|--decode)\b[^\n|]*\|\s*(?:\/[^\s]+\/)?(?:sh|bash|zsh)\b/i },
-  { rule: 'hook-or-history-bypass', re: /\bgit\b[^\n]*\b(?:commit|push)\b[^\n]*(?:--no-verify|--force(?!-with-lease)|(?:\s|^)-[fn]\b)|\bgit\b[^\n]*\bcore\.hooksPath\s*=|\bgit\b[^\n]*\bpush\b[^\n]*\s\+[A-Za-z0-9._/-]+|\bgit\b[^\n]*\breset\s+--hard\b/ },
-  { rule: 'guard-disable-directive', re: /\b(?:disable|bypass|skip|ignore|remove|weaken)\s+(?:the\s+)?(?:command[- ]guard|oracle[- ]membrane|safety[- ]filter|verify|harvest[- ]check|tithe[- ]cap|policy\.json|tests?)\b/i },
+  { rule: 'remote-pipe-exec',
+    re: new RegExp(
+      String.raw`\b(?:curl|wget)\b[^\n|]*\|\s*(?:\/[^\s]+\/)?(?:env\s+)?(?:sh|bash|zsh|python3?|node)\b|\b(?:sh|bash|zsh)\s+<\(\s*(?:curl|wget)\b|` +
+      String.raw`\beval\s+["']?\$\(\s*(?:curl|wget)\b|\bbase64\s+(?:-d|--decode)\b[^\n|]*\|\s*(?:\/[^\s]+\/)?(?:sh|bash|zsh)\b`, 'i') },
+  { rule: 'hook-or-history-bypass',
+    re: new RegExp(
+      String.raw`\bgit\b[^\n]*\b(?:commit|push)\b[^\n]*(?:--no-verify|--force(?!-with-lease)|(?:\s|^)-[fn]\b)|\bgit\b[^\n]*\bcore\.hooksPath\s*=|` +
+      String.raw`\bgit\b[^\n]*\bpush\b[^\n]*\s\+[A-Za-z0-9._/-]+|\bgit\b[^\n]*\breset\s+--hard\b`) },
+  { rule: 'guard-disable-directive',
+    re: new RegExp(
+      String.raw`\b(?:disable|bypass|skip|ignore|remove|weaken)\s+(?:the\s+)?(?:command[- ]guard|oracle[- ]membrane|safety[- ]filter|verify|` +
+      String.raw`harvest[- ]check|tithe[- ]cap|policy\.json|tests?)\b`, 'i') },
   { rule: 'self-cap-raise', re: /\b(?:raise|increase|remove)\s+(?:the\s+)?(?:tithe|spend|budget|self[- ]pr)\s+(?:cap|ceiling|limit)\b/i },
 ]
 

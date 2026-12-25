@@ -19,7 +19,7 @@ Record UTC time, used percentage, window length, reset time, balance and unit fo
 node -e "const pts=3, mins=20, left=85; const r=pts/(mins/60); console.log('pts/h', r, 'hours left', (left/r).toFixed(1))"
 ```
 
-12% to 15% in 20 minutes is 9 points an hour; 85 points last about 9.4 hours if the limit holds. Report the scheduled reset separately. A coarse display can hide a small change.
+`12%` to `15%` in 20 minutes is 9 points an hour; 85 points last about 9.4 hours if the limit holds. Report the scheduled reset separately. A coarse display can hide a small change.
 
 ## Attribute the work
 

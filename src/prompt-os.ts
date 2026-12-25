@@ -5,16 +5,20 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ROOT } from './brand.ts'
 import { scanText } from './bullshit-detector.ts'
-import { sha256 } from './forge/forge-core.ts'
+import { sha256 } from './forge/forge-abi.ts'
 import {
-  COMPOSE_SCHEMA, ROLES, loadPromptsCatalog, verifyPromptsCatalogWith,
+  COMPOSE_SCHEMA, BRICK_SLOTS, loadPromptsCatalog, verifyPromptsCatalogWith,
   type BrickRole, type ComposeRequest, type ComposedPrompt, type ConflictResolution,
   type Effort, type PromptMission, type PromptsCatalog, type SearchHit, type WorldHint,
 } from './prompt-os-types.ts'
+import { must } from './must.ts'
+import { asRecord, parseJson, records, stringOr } from './parse-json.ts'
 
 export * from './prompt-os-types.ts'
 export * from './prompt-os-receipts.ts'
 export * from './prompt-os-usage.ts'
+
+const fills = (brick: { readonly role: BrickRole } | undefined, slot: BrickRole): boolean => brick?.role === slot
 
 const ROLE_LABELS: Record<BrickRole, string> = {
   objective: 'Objective',
@@ -33,7 +37,7 @@ export function verifyPromptsCatalog(root: string = ROOT) {
 export function searchPrompts(
   catalog: PromptsCatalog,
   query: string,
-  opts: { domain?: string; kind?: 'mission' | 'brick'; role?: BrickRole; limit?: number } = {},
+  opts: { domain?: string | undefined; kind?: 'mission' | 'brick' | undefined; role?: BrickRole | undefined; limit?: number } = {},
 ): SearchHit[] {
   const toks = tokenize(query)
   const limit = Math.min(Math.max(opts.limit ?? 12, 1), 50)
@@ -54,7 +58,8 @@ export function searchPrompts(
       if (dom && !m.domains.includes(dom) && m.domain !== dom) continue
       const hay = `${m.id} ${m.title} ${m.summary} ${m.domains.join(' ')} ${m.bricks.join(' ')} ${m.playbook.join(' ')} ${m.source} ${m.prLabel}`.toLowerCase()
       const s = scoreText(m.id, hay, m.domains)
-      if (s > 0) hits.push({ kind: 'mission', id: m.id, title: m.title, domain: m.domain, domains: m.domains, effort: m.effort, source: m.source, summary: m.summary, score: s + 0.5 })
+      if (s > 0) hits.push({ kind: 'mission', id: m.id, title: m.title, domain: m.domain, domains: m.domains, effort: m.effort, source: m.source,
+        summary: m.summary, score: s + 0.5 })
     }
   }
   if (!opts.kind || opts.kind === 'brick') {
@@ -63,15 +68,16 @@ export function searchPrompts(
       if (opts.role && b.role !== opts.role) continue
       const hay = `${b.id} ${b.title} ${b.summary} ${b.instruction} ${b.domains.join(' ')} ${b.tags.join(' ')} ${b.role} ${b.source}`.toLowerCase()
       const s = scoreText(b.id, hay, b.domains)
-      if (s > 0) hits.push({ kind: 'brick', id: b.id, title: b.title, domain: b.domains[0] ?? 'general', domains: b.domains, role: b.role, source: b.source, summary: b.summary, score: s })
+      if (s > 0) hits.push({ kind: 'brick', id: b.id, title: b.title, domain: b.domains[0] ?? 'general', domains: b.domains, role: b.role, source: b.source,
+        summary: b.summary, score: s })
     }
   }
-  return hits.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, limit)
+  return hits.toSorted((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, limit)
 }
 
 function queryWorldHints(query: string, env: Record<string, string | undefined> = process.env): WorldHint[] {
-  const dirs = env.SISO_WORLD_SPELLBOOK_DIR
-    ? [resolve(env.SISO_WORLD_SPELLBOOK_DIR)]
+  const dirs = env['SISO_WORLD_SPELLBOOK_DIR']
+    ? [resolve(env['SISO_WORLD_SPELLBOOK_DIR'])]
     : [join(homedir(), 'SISO_Workspace', '_data', 'world-spellbook'), join(homedir(), 'Projects', 'siso-people-graph-data', 'spellbooks')]
   const scriptPath = dirs.map((d) => join(d, 'query_spellbook.py')).find((p) => existsSync(p))
   const clean = query.replace(/[^a-zA-Z0-9 _-]/g, ' ').trim().slice(0, 80)
@@ -80,9 +86,10 @@ function queryWorldHints(query: string, env: Record<string, string | undefined> 
     const raw = execFileSync('python3', [scriptPath, 'search', clean, '--kind', 'world_script', '--limit', '3', '--json'], {
       encoding: 'utf8', timeout: 8_000, maxBuffer: 1_000_000, stdio: ['ignore', 'pipe', 'pipe'],
     })
-    const parsed = JSON.parse(raw) as { results?: Array<{ kind?: string; name?: string; key?: string }> } | Array<{ kind?: string; name?: string; key?: string }>
-    const rows = Array.isArray(parsed) ? parsed : (parsed.results ?? [])
-    return rows.slice(0, 3).filter((r) => r.name && r.key).map((r) => ({ kind: r.kind ?? 'world_script', name: String(r.name), key: String(r.key) }))
+    const parsed = parseJson(raw)
+    const rows = records(Array.isArray(parsed) ? parsed : asRecord(parsed)['results'])
+    return rows.slice(0, 3).filter((r) => r['name'] && r['key'])
+      .map((r) => ({ kind: stringOr(r['kind'], 'world_script'), name: String(r['name']), key: String(r['key']) }))
   } catch { return [] }
 }
 
@@ -90,13 +97,13 @@ function autoPickForGoal(catalog: PromptsCatalog, goal: string, domain?: string)
   const topMission = searchPrompts(catalog, goal, { domain, kind: 'mission', limit: 1 })[0]
   if (topMission && topMission.score >= 3) return { missions: [topMission.id], bricks: [] }
   const picked: string[] = []
-  for (const role of ROLES) {
+  for (const role of BRICK_SLOTS) {
     const hit = searchPrompts(catalog, goal, { domain, kind: 'brick', role, limit: 1 })[0]
     if (hit) picked.push(hit.id)
   }
   if (!picked.length && topMission) return { missions: [topMission.id], bricks: [] }
-  if (!picked.some((id) => catalog.brickById.get(id)?.role === 'contract')) picked.push('con-auto-merge-safe-wins')
-  if (!picked.some((id) => catalog.brickById.get(id)?.role === 'gate')) picked.push('gate-no-number-no-theory')
+  if (!picked.some((id) => fills(catalog.brickById.get(id), 'contract'))) picked.push('con-auto-merge-safe-wins')
+  if (!picked.some((id) => fills(catalog.brickById.get(id), 'gate'))) picked.push('gate-no-number-no-theory')
   return { missions: [], bricks: picked }
 }
 
@@ -130,9 +137,9 @@ export function composePrompt(catalog: PromptsCatalog, req: ComposeRequest): Com
   const conflictsResolved: ConflictResolution[] = []
   const keptIds: string[] = []
   for (const bid of orderedIds) {
-    const b = catalog.brickById.get(bid)!
+    const b = must(catalog.brickById.get(bid))
     for (let i = keptIds.length - 1; i >= 0; i--) {
-      const prevId = keptIds[i], prev = catalog.brickById.get(prevId)!
+      const prevId = must(keptIds[i]), prev = must(catalog.brickById.get(prevId))
       if ((b.conflictsWith?.includes(prevId) ?? false) || (prev.conflictsWith?.includes(bid) ?? false)) {
         keptIds.splice(i, 1)
         conflictsResolved.push({ kept: bid, dropped: prevId, reason: `conflict resolved in favor of later brick "${bid}"` })
@@ -141,18 +148,20 @@ export function composePrompt(catalog: PromptsCatalog, req: ComposeRequest): Com
     keptIds.push(bid)
   }
 
-  const selectedBricks = keptIds.map((id) => catalog.brickById.get(id)!)
+  const selectedBricks = keptIds.map((id) => must(catalog.brickById.get(id)))
   const domainSet = new Set<string>(req.domain ? [req.domain.toLowerCase().trim()] : [])
   for (const m of missions) for (const d of m.domains) domainSet.add(d)
   for (const b of selectedBricks) for (const d of b.domains) domainSet.add(d)
-  const domains = [...domainSet].sort()
+  const domains = [...domainSet].toSorted()
 
   const effortOrder: Record<Effort, number> = { low: 1, medium: 2, high: 3 }
-  const effort: Effort = req.effort ?? (missions.length ? missions.reduce<Effort>((acc, m) => (effortOrder[m.effort] > effortOrder[acc] ? m.effort : acc), 'medium') : 'medium')
+  const effort: Effort = req.effort ?? (missions.length
+    ? missions.reduce<Effort>((acc, m) => (effortOrder[m.effort] > effortOrder[acc] ? m.effort : acc), 'medium') : 'medium')
   const prLabel = missions.length ? missions.map((m) => m.prLabel).join(' + ') : null
   const title = req.goal?.trim()
     ? (missions.length ? `${missions.map((m) => m.title).join(' + ')} — ${req.goal.trim()}` : req.goal.trim())
-    : missions.length ? missions.map((m) => m.title).join(' + ') : selectedBricks.filter((b) => b.role === 'objective').map((b) => b.title).join(' + ') || 'Composed Super-Task'
+    : missions.length ? missions.map((m) => m.title).join(' + ') : selectedBricks.filter((b) => fills(b, 'objective')).map((b) => b.title).join(' + ')
+      || 'Composed Super-Task'
   const id = (missions.length ? missions.join('+') : req.domain ?? 'custom').toLowerCase().replace(/[^a-z0-9+_-]+/g, '-').slice(0, 64)
   const walls = (req.walls ?? []).map((w) => w.trim()).filter(Boolean)
   const worldHints = req.withWorld ? queryWorldHints([req.goal ?? '', req.domain ?? '', ...missions.map((m) => m.title)].join(' '), req.env) : []
@@ -167,7 +176,7 @@ export function composePrompt(catalog: PromptsCatalog, req: ComposeRequest): Com
   lines.push(metaParts.join(' · '))
   if (req.goal?.trim()) lines.push('', `**Mission Goal:** ${req.goal.trim()}`)
   if (walls.length) { lines.push('', '## Hard Walls'); for (const w of walls) lines.push(`- ${w}`) }
-  for (const role of ROLES) {
+  for (const role of BRICK_SLOTS) {
     const group = selectedBricks.filter((b) => b.role === role)
     if (!group.length) continue
     lines.push('', `## ${ROLE_LABELS[role]}`)

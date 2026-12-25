@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { scanText } from '../../bullshit-detector.ts'
 import { scanForLeaks } from '../../leak.ts'
-import { CAST_ABI_SCHEMA, checkUnsafeToken, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, EXIT_FAIL, EXIT_OK, scrubbedEnv, SECRET_PATH_RE } from '../forge-core.ts'
+import { CAST_ABI_SCHEMA, checkUnsafeToken, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, EXIT_FAIL, EXIT_OK, scrubbedEnv, SECRET_PATH_RE } from '../forge-abi.ts'
 
-export const META = {
+const META = {
   schema: CAST_ABI_SCHEMA, abi: CAST_ABI_SCHEMA, id: 'pr-preflight', title: 'Zero-Cost PR Preflight Gate',
   description: 'Single-call PR branch diff, ahead/behind, secret/leak scan, and markdown bullshit-detector gate.',
   tier: 'T0-cantrip', tokens: 0, costUsd: 0,
@@ -29,11 +29,11 @@ function deopt(reason: string, received: Record<string, unknown>, t0: number, ti
   return {
     schema: DEOPT_PACKET_SCHEMA, ok: false, exitCode: EXIT_DEOPT as 75, deopt: true, scriptId: META.id,
     deoptReason: reason, escalationTier: tier, received, expectedSchema: META.inputs,
-    wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const,
+    wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0 as const, costUsd: 0 as const,
   }
 }
 
-export function runPrPreflight(opts: { repo?: string; base?: string; cwd?: string; dryRun?: boolean } = {}) {
+function runPrPreflight(opts: { repo?: string; base?: string; cwd?: string; dryRun?: boolean } = {}) {
   const t0 = performance.now()
   const repoArg = opts.repo ?? '.', requestedBase = opts.base ?? 'origin/main', cwd = opts.cwd ?? process.cwd()
   const badRepo = checkUnsafeToken(repoArg, { allowAbsolute: true })
@@ -47,7 +47,8 @@ export function runPrPreflight(opts: { repo?: string; base?: string; cwd?: strin
     return deopt(`not a git repository: ${repoDir}`, { repo: repoArg }, t0)
   }
   if (opts.dryRun) {
-    return { schema: CAST_ABI_SCHEMA, ok: true, dryRun: true, exitCode: EXIT_OK, scriptId: META.id, repo: repoDir, requestedBase, plannedChecks: ['git diff', 'secret-path', 'scanForLeaks', 'scanText(md)'], wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const }
+    return { schema: CAST_ABI_SCHEMA, ok: true, dryRun: true, exitCode: EXIT_OK, scriptId: META.id, repo: repoDir, requestedBase, plannedChecks: ['git diff',
+      'secret-path', 'scanForLeaks', 'scanText(md)'], wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0 as const, costUsd: 0 as const }
   }
 
   let resolvedBase = requestedBase
@@ -70,7 +71,7 @@ export function runPrPreflight(opts: { repo?: string; base?: string; cwd?: strin
     const r = gitOut(repoDir, args, env)
     if (r.ok) for (const l of r.stdout.split('\n')) { const p = l.trim(); if (p) changedSet.add(p) }
   }
-  const changedFiles = [...changedSet].sort()
+  const changedFiles = [...changedSet].toSorted()
 
   const secretFindings: { file: string; kind: string; rule: string; sample: string }[] = []
   const bullshitFindings: { file: string; line: number; rule: string; match: string }[] = []
@@ -91,15 +92,16 @@ export function runPrPreflight(opts: { repo?: string; base?: string; cwd?: strin
     repo: repoDir, branch, requestedBase, resolvedBase, ahead, behind, changedCount: changedFiles.length,
     changedFiles: changedFiles.slice(0, 50), secretFindingCount: secretFindings.length, secretFindings: secretFindings.slice(0, 20),
     bullshitFindingCount: bullshitFindings.length, bullshitFindings: bullshitFindings.slice(0, 20), readyForPr,
-    wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const,
+    wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0 as const, costUsd: 0 as const,
   }
 }
 
-export function runSelfTest() {
+function runSelfTest() {
   const t0 = performance.now()
   const dir = mkdtempSync(join(tmpdir(), 'pr-preflight-selftest-'))
   try {
-    const env = { ...scrubbedEnv(), GIT_AUTHOR_NAME: 'Forge Test', GIT_AUTHOR_EMAIL: 'forge@local', GIT_COMMITTER_NAME: 'Forge Test', GIT_COMMITTER_EMAIL: 'forge@local' }
+    const env = { ...scrubbedEnv(), GIT_AUTHOR_NAME: 'Forge Test', GIT_AUTHOR_EMAIL: 'forge@local', GIT_COMMITTER_NAME: 'Forge Test',
+      GIT_COMMITTER_EMAIL: 'forge@local' }
     execFileSync('git', ['init', '-b', 'main'], { cwd: dir, env, stdio: 'ignore' })
     writeFileSync(join(dir, 'README.md'), '# Clean\nMeasured latency is 12ms.\n')
     execFileSync('git', ['add', '.'], { cwd: dir, env, stdio: 'ignore' })
@@ -109,22 +111,25 @@ export function runSelfTest() {
     const happyOk = happy.ok && happy.exitCode === 0 && 'readyForPr' in happy && happy.readyForPr === true
 
     writeFileSync(join(dir, 'SLOP.md'), '# Spec\nThis is a revolutionary 100x speedup proven via mock.\n')
-    writeFileSync(join(dir, 'leak.ts'), `export const k = "${'sk-' + 'ant-planteddefect0123456789abcdef'}";\n`)
+    const planted = ['sk', 'ant', 'planteddefect0123456789abcdef'].join('-')
+    writeFileSync(join(dir, 'leak.ts'), `export const k = "${planted}";\n`)
     const defect = runPrPreflight({ repo: dir, base: 'main', cwd: dir })
-    const plantedDefectCaught = !defect.ok && defect.exitCode === 1 && 'secretFindingCount' in defect && defect.secretFindingCount >= 1 && defect.bullshitFindingCount >= 2
+    const plantedDefectCaught = !defect.ok && defect.exitCode === 1 && 'secretFindingCount' in defect && defect.secretFindingCount >= 1
+      && (defect.bullshitFindingCount ?? 0) >= 2
 
     const ood = runPrPreflight({ repo: dir, base: 'nonexistent-ref', cwd: dir })
     const oodDeoptExit75 = !ood.ok && ood.exitCode === EXIT_DEOPT && 'deopt' in ood && ood.deopt === true
     const ok = happyOk && plantedDefectCaught && oodDeoptExit75
-    return { schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? EXIT_OK : EXIT_FAIL, scriptId: META.id, happyOk, plantedDefectCaught, oodDeoptExit75, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const }
+    return { schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? EXIT_OK : EXIT_FAIL, scriptId: META.id, happyOk, plantedDefectCaught, oodDeoptExit75,
+      wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0 as const, costUsd: 0 as const }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
-export function main(argv: readonly string[]): number {
+function main(argv: readonly string[]): number {
   const t0 = performance.now()
   let repo = '.', base = 'origin/main', dryRun = false
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--json') continue
     if (a === '--dry-run') { dryRun = true; continue }
     if (a === '--schema' || a === '--help' || a === '-h') { process.stdout.write(`${JSON.stringify(META)}\n`); return EXIT_OK }
@@ -134,12 +139,12 @@ export function main(argv: readonly string[]): number {
     if (a === '--base') { base = argv[++i] ?? 'origin/main'; continue }
     if (a.startsWith('--base=')) { base = a.slice('--base='.length); continue }
     const pkt = deopt(`unknown argument "${a}"`, { argv }, t0)
-    console.error(`[pr-preflight] deopt (exit 75): ${pkt.deoptReason}`)
+    process.stderr.write(`[pr-preflight] deopt (exit 75): ${pkt.deoptReason}\n`)
     process.stdout.write(`${JSON.stringify(pkt)}\n`)
     return EXIT_DEOPT
   }
   const res = runPrPreflight({ repo, base, cwd: process.cwd(), dryRun })
-  if ('deopt' in res && res.deopt) console.error(`[pr-preflight] deopt (exit 75): ${res.deoptReason}`)
+  if ('deopt' in res && res.deopt) process.stderr.write(`[pr-preflight] deopt (exit 75): ${res.deoptReason}\n`)
   process.stdout.write(`${JSON.stringify(res)}\n`)
   return res.exitCode
 }

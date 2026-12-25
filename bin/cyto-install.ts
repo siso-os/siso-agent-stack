@@ -3,4 +3,4 @@
 import { main } from './siso-install.ts'
 export { main }
 
-if (import.meta.main ?? process.argv[1] === new URL(import.meta.url).pathname) process.exitCode = main(process.argv.slice(2))
+if (import.meta.main) process.exitCode = main(process.argv.slice(2))

@@ -1,6 +1,7 @@
 // src/forge/emitters.ts — Code emitters for siso-forge T0-cantrip bundles (template, handler, and unit test suite).
-import { CAST_ABI_SCHEMA, checkUnsafeToken, DEFAULT_SAFE_BINS, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, SHELL_META_RE, type InputSchemaMap } from './forge-core.ts'
+import { CAST_ABI_SCHEMA, checkUnsafeToken, DEFAULT_SAFE_BINS, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, SHELL_META_RE, type InputSchemaMap } from './forge-abi.ts'
 import { emitEnvelopeRuntime } from './runtime-prelude.ts'
+import { isRecord, isStringArray, parseJson } from '../parse-json.ts'
 
 export interface CompiledStep { readonly cmd: string; readonly args: readonly string[]; readonly params: readonly string[] }
 const SLOT_GLOBAL_RE = /\{\{([a-zA-Z0-9_-]+)\}\}/g
@@ -10,7 +11,7 @@ export function splitSafeCommand(cmd: string): { argv: string[] } | { reject: st
   const tokens: string[] = []
   let cur = '', quote: '"' | "'" | null = null
   for (let i = 0; i < cmd.length; i++) {
-    const ch = cmd[i]!
+    const ch = cmd[i] ?? ''
     if (quote) { if (ch === quote) quote = null; else cur += ch }
     else if (ch === '"' || ch === "'") quote = ch
     else if (/\s/.test(ch)) { if (cur) { tokens.push(cur); cur = '' } }
@@ -21,26 +22,27 @@ export function splitSafeCommand(cmd: string): { argv: string[] } | { reject: st
   return tokens.length > 0 ? { argv: tokens } : { reject: 'empty command template' }
 }
 
-export function parseCmdTemplate(template: string, inputs: InputSchemaMap, allowedBins: ReadonlySet<string> = DEFAULT_SAFE_BINS): { steps: CompiledStep[]; binaries: string[] } | { reject: string } {
+export function parseCmdTemplate(template: string, inputs: InputSchemaMap, allowedBins: ReadonlySet<string> = DEFAULT_SAFE_BINS): { steps: CompiledStep[];
+  binaries: string[] } | { reject: string } {
   const trimmed = template.trim()
   let rawSteps: { cmd: string; args: string[] }[] = []
   if (trimmed.startsWith('[')) {
     let arr: unknown
-    try { arr = JSON.parse(trimmed) } catch (e) { return { reject: `invalid JSON cmd-template array: ${(e as Error).message}` } }
+    try { arr = parseJson(trimmed) } catch (e) { return { reject: `invalid JSON cmd-template array: ${(e as Error).message}` } }
     if (!Array.isArray(arr) || arr.length === 0) return { reject: 'cmd-template array must be non-empty' }
     for (const item of arr) {
       if (typeof item === 'string') {
         const p = splitSafeCommand(item); if ('reject' in p) return p
-        rawSteps.push({ cmd: p.argv[0]!, args: p.argv.slice(1) })
-      } else if (item && typeof item === 'object' && typeof (item as Record<string, unknown>).cmd === 'string' && Array.isArray((item as Record<string, unknown>).args)) {
-        const rec = item as { cmd: string; args: unknown[] }
-        if (!rec.args.every((x) => typeof x === 'string')) return { reject: 'step args must be string[]' }
-        rawSteps.push({ cmd: rec.cmd, args: rec.args as string[] })
+        rawSteps.push({ cmd: p.argv[0] ?? '', args: p.argv.slice(1) })
+      } else if (isRecord(item) && typeof item['cmd'] === 'string' && Array.isArray(item['args'])) {
+        const args = item['args']
+        if (!isStringArray(args)) return { reject: 'step args must be string[]' }
+        rawSteps.push({ cmd: item['cmd'], args })
       } else return { reject: 'cmd-template array entries must be command strings or {cmd, args} objects' }
     }
   } else {
     const p = splitSafeCommand(trimmed); if ('reject' in p) return p
-    rawSteps = [{ cmd: p.argv[0]!, args: p.argv.slice(1) }]
+    rawSteps = [{ cmd: p.argv[0] ?? '', args: p.argv.slice(1) }]
   }
   const steps: CompiledStep[] = [], binaries = new Set<string>()
   for (const s of rawSteps) {
@@ -62,7 +64,7 @@ export function parseCmdTemplate(template: string, inputs: InputSchemaMap, allow
 
 export function emitTemplateRunTs(opts: {
   id: string; title: string; description: string; inputs: InputSchemaMap; steps: readonly CompiledStep[]
-  sampleInputs: Record<string, unknown>; savedTokensEst: number; savedWallMsEst: number; traceSha256?: string
+  sampleInputs: Record<string, unknown>; savedTokensEst: number; savedWallMsEst: number; traceSha256?: string | undefined
 }): string {
   const prelude = emitEnvelopeRuntime(opts), firstParam = Object.keys(opts.inputs)[0] ?? null
   return `#!/usr/bin/env -S node --no-warnings=ExperimentalWarning
@@ -76,8 +78,10 @@ const SAMPLE_INPUTS: Record<string, unknown> = ${JSON.stringify(opts.sampleInput
 const FIRST_PARAM: string | null = ${JSON.stringify(firstParam)};
 export function runSteps(inputs: Record<string, unknown>, cwd = process.cwd(), dryRun = false) {
   const t0 = performance.now();
-  const resolved = STEPS.map((s) => ({ cmd: s.cmd, args: s.args.map((a) => a.replace(/\\{\\{([a-zA-Z0-9_-]+)\\}\\}/g, (_m, k: string) => String(inputs[k] ?? ''))) }));
-  if (dryRun) return { schema: '${CAST_ABI_SCHEMA}' as const, ok: true, dryRun: true, exitCode: 0, scriptId: META.id, plannedSteps: resolved, inputs, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
+  const resolved = STEPS.map((s) => ({ cmd: s.cmd, args: s.args.map((a) => a.replace(/\\{\\{([a-zA-Z0-9_-]+)\\}\\}/g, (_m, k: string) => String(inputs[k] ?? \
+''))) }));
+  if (dryRun) return { schema: '${CAST_ABI_SCHEMA}' as const, ok: true, dryRun: true, exitCode: 0, scriptId: META.id, plannedSteps: resolved, inputs, \
+wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
   const env = __scrubbedEnv(), results: { cmd: string; args: string[]; exitCode: number; wallMs: number; stdout: string; stderr: string }[] = [];
   for (const s of resolved) {
     const st = performance.now();
@@ -87,16 +91,20 @@ export function runSteps(inputs: Record<string, unknown>, cwd = process.cwd(), d
     } catch (err: unknown) {
       const e = err as { status?: number; stdout?: string; stderr?: string; message?: string };
       const code = typeof e.status === 'number' && e.status !== 0 ? e.status : EXIT_FAIL;
-      results.push({ cmd: s.cmd, args: s.args, exitCode: code, wallMs: +(performance.now() - st).toFixed(3), stdout: String(e.stdout ?? ''), stderr: String(e.stderr ?? e.message ?? '') });
-      return { schema: '${CAST_ABI_SCHEMA}' as const, ok: false, exitCode: code, scriptId: META.id, failedStep: results.length - 1, steps: results, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
+      results.push({ cmd: s.cmd, args: s.args, exitCode: code, wallMs: +(performance.now() - st).toFixed(3), stdout: String(e.stdout ?? ''), stderr: \
+String(e.stderr ?? e.message ?? '') });
+      return { schema: '${CAST_ABI_SCHEMA}' as const, ok: false, exitCode: code, scriptId: META.id, failedStep: results.length - 1, steps: results, wallMs: \
++(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
     }
   }
-  return { schema: '${CAST_ABI_SCHEMA}' as const, ok: true, exitCode: 0, scriptId: META.id, failedStep: null, steps: results, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
+  return { schema: '${CAST_ABI_SCHEMA}' as const, ok: true, exitCode: 0, scriptId: META.id, failedStep: null, steps: results, wallMs: +(performance.now() - \
+t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
 }
 export function runSelfTest() {
   const t0 = performance.now(), ood = __parseAndValidateArgs(['--__ood_unknown_flag__', '1'], t0);
   const oodDeoptExit75 = ood.mode === 'deopt' && ood.packet.exitCode === EXIT_DEOPT && ood.packet.schema === '${DEOPT_PACKET_SCHEMA}';
-  if (!oodDeoptExit75) return { ok: false, exitCode: EXIT_FAIL, scriptId: META.id, oodDeoptExit75: false, plantedDefectCaught: false, membraneOk: false, reason: 'OOD probe failed', wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
+  if (!oodDeoptExit75) return { ok: false, exitCode: EXIT_FAIL, scriptId: META.id, oodDeoptExit75: false, plantedDefectCaught: false, membraneOk: false, \
+reason: 'OOD probe failed', wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
   let membraneOk = true;
   if (FIRST_PARAM) {
     const spec = (META.inputs as Record<string, { type: string }>)[FIRST_PARAM];
@@ -109,18 +117,21 @@ export function runSelfTest() {
   let plantedDefectCaught = false, dryRunOk = false;
   try {
     const defectInputs: Record<string, unknown> = { ...SAMPLE_INPUTS };
-    if (FIRST_PARAM) { const spec = (META.inputs as Record<string, { type: string }>)[FIRST_PARAM]; if (spec && (spec.type === 'path' || spec.type === 'string')) { defectInputs[FIRST_PARAM] = 'planted_defect.mjs'; writeFileSync(join(dir, 'planted_defect.mjs'), 'export function broken( {\\n', 'utf8'); } }
+    if (FIRST_PARAM) { const spec = (META.inputs as Record<string, { type: string }>)[FIRST_PARAM]; if (spec && (spec.type === 'path' || spec.type === \
+'string')) { defectInputs[FIRST_PARAM] = 'planted_defect.mjs'; writeFileSync(join(dir, 'planted_defect.mjs'), 'export function broken( {\\n', 'utf8'); } }
     dryRunOk = runSteps(defectInputs, dir, true).ok === true;
     const r = runSteps(defectInputs, dir, false); plantedDefectCaught = r.ok === false && r.exitCode !== 0;
   } finally { rmSync(dir, { recursive: true, force: true }); }
   const ok = oodDeoptExit75 && membraneOk && dryRunOk && plantedDefectCaught;
-  return { ok, exitCode: ok ? EXIT_OK : EXIT_FAIL, scriptId: META.id, oodDeoptExit75, membraneOk, dryRunOk, plantedDefectCaught, ...(ok ? {} : { reason: 'planted defect not caught' }), wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
+  return { ok, exitCode: ok ? EXIT_OK : EXIT_FAIL, scriptId: META.id, oodDeoptExit75, membraneOk, dryRunOk, plantedDefectCaught, ...(ok ? {} : { reason: \
+'planted defect not caught' }), wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
 }
 export function main(argv: readonly string[]): number {
   const t0 = performance.now(), parsed = __parseAndValidateArgs(argv, t0);
   if (parsed.mode === 'schema') { process.stdout.write(\`\${JSON.stringify(META)}\\n\`); return EXIT_OK; }
   if (parsed.mode === 'self-test') { const rep = runSelfTest(); process.stdout.write(\`\${JSON.stringify(rep)}\\n\`); return rep.exitCode; }
-  if (parsed.mode === 'deopt') { console.error(\`[\${META.id}] deopt (exit 75): \${parsed.packet.deoptReason}\`); process.stdout.write(\`\${JSON.stringify(parsed.packet)}\\n\`); return EXIT_DEOPT; }
+  if (parsed.mode === 'deopt') { console.error(\`[\${META.id}] deopt (exit 75): \${parsed.packet.deoptReason}\`); \
+process.stdout.write(\`\${JSON.stringify(parsed.packet)}\\n\`); return EXIT_DEOPT; }
   const res = runSteps(parsed.inputs, process.cwd(), parsed.dryRun); process.stdout.write(\`\${JSON.stringify(res)}\\n\`); return res.exitCode;
 }
 if (import.meta.main) process.exit(main(process.argv.slice(2)));
@@ -129,7 +140,7 @@ if (import.meta.main) process.exit(main(process.argv.slice(2)));
 
 export function emitHandlerRunTs(opts: {
   id: string; title: string; description: string; inputs: InputSchemaMap; handlerSource: string
-  savedTokensEst: number; savedWallMsEst: number; extraMeta?: Record<string, unknown>
+  savedTokensEst: number; savedWallMsEst: number; extraMeta?: Record<string, unknown> | undefined
 }): string {
   const prelude = emitEnvelopeRuntime(opts), importLines: string[] = [], bodyLines: string[] = []
   for (const line of opts.handlerSource.replace(/\r\n/g, '\n').split('\n')) {
@@ -148,10 +159,12 @@ function __invokeHandler(inputs: Record<string, unknown>, cwd = process.cwd(), d
   try {
     const out = execute(inputs, { cwd, env, dryRun, deopt });
     const exitCode = out.exitCode ?? (out.ok ? EXIT_OK : EXIT_FAIL);
-    return { schema: '${CAST_ABI_SCHEMA}' as const, ok: out.ok, exitCode, scriptId: META.id, ...(dryRun ? { dryRun: true } : {}), ...out.data, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
+    return { schema: '${CAST_ABI_SCHEMA}' as const, ok: out.ok, exitCode, scriptId: META.id, ...(dryRun ? { dryRun: true } : {}), ...out.data, wallMs: \
++(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
   } catch (err: unknown) {
     if (err instanceof DeoptError) return __makeDeoptPacket(err.message, inputs, t0, err.escalationTier);
-    return { schema: '${CAST_ABI_SCHEMA}' as const, ok: false, exitCode: EXIT_FAIL, scriptId: META.id, error: err instanceof Error ? err.message : String(err), wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
+    return { schema: '${CAST_ABI_SCHEMA}' as const, ok: false, exitCode: EXIT_FAIL, scriptId: META.id, error: err instanceof Error ? err.message : \
+String(err), wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
   }
 }
 export function runSelfTest() {
@@ -165,15 +178,19 @@ export function runSelfTest() {
       membraneOk = inj.mode === 'deopt' && inj.packet.exitCode === EXIT_DEOPT && sec.mode === 'deopt' && sec.packet.exitCode === EXIT_DEOPT;
     }
   }
-  const h = selfTest((inp, cwd, dryRun) => { const res = __invokeHandler(inp, cwd, dryRun); return { ok: Boolean(res.ok), exitCode: Number(res.exitCode), payload: res as Record<string, unknown> }; });
+  const h = selfTest((inp, cwd, dryRun) => { const res = __invokeHandler(inp, cwd, dryRun); return { ok: Boolean(res.ok), exitCode: Number(res.exitCode), \
+payload: res as Record<string, unknown> }; });
   const ok = oodDeoptExit75 && membraneOk && h.ok && h.happyPathOk && h.plantedDefectCaught;
-  return { ok, exitCode: ok ? EXIT_OK : EXIT_FAIL, scriptId: META.id, oodDeoptExit75, membraneOk, happyPathOk: h.happyPathOk, plantedDefectCaught: h.plantedDefectCaught, ...(h.detail ? { detail: h.detail } : {}), ...(ok ? {} : { reason: h.detail ?? 'handler selfTest failed' }), wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
+  return { ok, exitCode: ok ? EXIT_OK : EXIT_FAIL, scriptId: META.id, oodDeoptExit75, membraneOk, happyPathOk: h.happyPathOk, plantedDefectCaught: \
+h.plantedDefectCaught, ...(h.detail ? { detail: h.detail } : {}), ...(ok ? {} : { reason: h.detail ?? 'handler selfTest failed' }), wallMs: \
++(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const };
 }
 export function main(argv: readonly string[]): number {
   const t0 = performance.now(), parsed = __parseAndValidateArgs(argv, t0);
   if (parsed.mode === 'schema') { process.stdout.write(\`\${JSON.stringify(META)}\\n\`); return EXIT_OK; }
   if (parsed.mode === 'self-test') { const rep = runSelfTest(); process.stdout.write(\`\${JSON.stringify(rep)}\\n\`); return rep.exitCode; }
-  if (parsed.mode === 'deopt') { console.error(\`[\${META.id}] deopt (exit 75): \${parsed.packet.deoptReason}\`); process.stdout.write(\`\${JSON.stringify(parsed.packet)}\\n\`); return EXIT_DEOPT; }
+  if (parsed.mode === 'deopt') { console.error(\`[\${META.id}] deopt (exit 75): \${parsed.packet.deoptReason}\`); \
+process.stdout.write(\`\${JSON.stringify(parsed.packet)}\\n\`); return EXIT_DEOPT; }
   const res = __invokeHandler(parsed.inputs, process.cwd(), parsed.dryRun);
   if ('deopt' in res && res.deopt) console.error(\`[\${META.id}] deopt (exit 75): \${res.deoptReason}\`);
   process.stdout.write(\`\${JSON.stringify(res)}\\n\`); return res.exitCode;
@@ -191,7 +208,8 @@ import { spawnSync } from 'node:child_process'; import { fileURLToPath } from 'n
 const HERE = dirname(fileURLToPath(import.meta.url)), RUN_TS = join(HERE, 'run.ts');
 function runCli(args: string[]) {
   const env = { ...process.env }; delete env.NODE_TEST_CONTEXT;
-  const res = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', RUN_TS, ...args], { cwd: HERE, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
+  const res = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', RUN_TS, ...args], { cwd: HERE, env, encoding: 'utf8', stdio: ['ignore', \
+'pipe', 'pipe'], timeout: 30_000 });
   return { status: res.status ?? 1, stdout: String(res.stdout ?? ''), stderr: String(res.stderr ?? '') };
 }
 test('${id}: --schema emits valid ${CAST_ABI_SCHEMA}', () => {
@@ -204,7 +222,8 @@ test('${id}: --self-test proves happy path + planted defect', () => {
 });
 test('${id}: OOD input exits 75 with ${DEOPT_PACKET_SCHEMA}', () => {
   const r = runCli(['--__ood_unexpected_flag__', 'boom']); assert.equal(r.status, ${EXIT_DEOPT});
-  const pkt = JSON.parse(r.stdout); assert.equal(pkt.schema, '${DEOPT_PACKET_SCHEMA}'); assert.equal(pkt.exitCode, ${EXIT_DEOPT}); assert.equal(pkt.deopt, true);
+  const pkt = JSON.parse(r.stdout); assert.equal(pkt.schema, '${DEOPT_PACKET_SCHEMA}'); \
+assert.equal(pkt.exitCode, ${EXIT_DEOPT}); assert.equal(pkt.deopt, true);
 });
 ${testMembrane ? `test('${id}: membrane rejects injection and secret path', () => {
   assert.equal(runCli([${JSON.stringify(`--${firstParam}`)}, 'foo; id']).status, ${EXIT_DEOPT});

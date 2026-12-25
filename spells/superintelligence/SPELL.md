@@ -36,7 +36,7 @@ tf agency <keywords> && tf tests <changed-paths> && tf pool
 
 - `tf_route`, `tf_verify_findings` and `tf_slice` are MCP tools of the token-factory server, not `tf` CLI verbs.
 - The `siso-library` MCP exposes `library_locate` and `people_ask`; the `siso-spells` MCP exposes `spell_query` and `spell_exec`.
-- Pantheon blind spots to treat as unmeasured: R12 Law 0%, R06 Strategy 10%, R11 Biology 10%, R09 Cognition 15%. Tag claims there `[UNVERIFIED]`.
+- Pantheon blind spots to treat as unmeasured: R12 Law 0%, R06 Strategy 10%, R11 Biology 10%, R09 Cognition 15% [UNVERIFIED]. Tag claims there `[UNVERIFIED]`.
 
 Routing: verification physics and compute go to corpus strata plus `tf`; UI taste goes to `siso-ui-bank`; strategy goes to the People Graph packs; multi-agent topology goes to the Pantheon and `pantheon-council`.
 

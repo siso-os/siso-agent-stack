@@ -8,10 +8,10 @@ export type WorkflowRenderOptions = {
   familiarBin: string
   spellBin: string
   defaultRepo: string
-  environmentId?: string
+  environmentId?: string | undefined
   scratchBase: string
-  nightlyAt?: string
-  titheAt?: string
+  nightlyAt?: string | undefined
+  titheAt?: string | undefined
   policy?: FamiliarPolicy
 }
 

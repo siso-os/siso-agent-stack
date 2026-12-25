@@ -1,10 +1,13 @@
 // src/atomic-write.ts — Atomic dataset/file writer with format, min-rows, and min-bytes guards (NEON-SMS-5 #10).
 // Never truncates or corrupts an existing target on producer failure, corrupt JSON/JSONL, or row-floor violation.
+import { randomBytes } from 'node:crypto'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE, scrubbedEnv } from './forge/forge-core.ts'
+import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE, scrubbedEnv } from './forge/forge-abi.ts'
+import { parseJson } from './parse-json.ts'
+import { reportError } from './report-error.ts'
 
 export type AtomicFormat = 'text' | 'json' | 'jsonl'
 
@@ -14,8 +17,8 @@ export interface AtomicWriteOptions {
   readonly minRows?: number
   readonly minBytes?: number
   readonly dryRun?: boolean
-  readonly cmd?: readonly string[]
-  readonly content?: string
+  readonly cmd?: readonly string[] | undefined
+  readonly content?: string | undefined
   readonly cwd?: string
   readonly timeoutMs?: number
 }
@@ -38,18 +41,19 @@ export interface AtomicWriteReport {
   readonly costUsd: 0
 }
 
-export function validatePayload(content: string, format: AtomicFormat, minRows: number, minBytes: number): { ok: boolean; bytes: number; rows: number; error?: string } {
+function validatePayload(content: string, format: AtomicFormat, minRows: number, minBytes: number): { ok: boolean; bytes: number; rows: number;
+  error?: string } {
   const bytes = Buffer.byteLength(content, 'utf8')
   if (bytes < minBytes) return { ok: false, bytes, rows: 0, error: `payload ${bytes} B below --min-bytes ${minBytes}` }
   let rows = 0
   if (format === 'json') {
     let parsed: unknown
-    try { parsed = JSON.parse(content) } catch (e) { return { ok: false, bytes, rows: 0, error: `invalid JSON: ${(e as Error).message}` } }
+    try { parsed = parseJson(content) } catch (e) { return { ok: false, bytes, rows: 0, error: `invalid JSON: ${(e as Error).message}` } }
     rows = Array.isArray(parsed) ? parsed.length : (parsed && typeof parsed === 'object' ? Object.keys(parsed).length : 1)
   } else if (format === 'jsonl') {
     const lines = content.split(/\r?\n/).filter((l) => l.trim().length > 0)
     for (let i = 0; i < lines.length; i++) {
-      try { JSON.parse(lines[i]!) } catch (e) { return { ok: false, bytes, rows: i, error: `invalid JSONL line ${i + 1}: ${(e as Error).message}` } }
+      try { parseJson(lines[i] ?? '') } catch (e) { return { ok: false, bytes, rows: i, error: `invalid JSONL line ${i + 1}: ${(e as Error).message}` } }
     }
     rows = lines.length
   } else {
@@ -69,7 +73,7 @@ export function runAtomicWrite(opts: AtomicWriteOptions): AtomicWriteReport {
   const absTarget = resolve(opts.target)
   const fail = (exitCode: number, error: string, bytes = 0, rows = 0): AtomicWriteReport => ({
     schema: CAST_ABI_SCHEMA, ok: false, exitCode, scriptId: 'siso-atomic-write', target: absTarget,
-    format, written: false, dryRun, bytes, rows, sha256: null, error, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+    format, written: false, dryRun, bytes, rows, sha256: null, error, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
   })
 
   if (!opts.target.trim()) return fail(EXIT_USAGE, 'missing --target')
@@ -77,7 +81,7 @@ export function runAtomicWrite(opts: AtomicWriteOptions): AtomicWriteReport {
   if (payload === undefined) {
     const cmd = opts.cmd ?? []
     if (cmd.length === 0) return fail(EXIT_USAGE, 'provide content or -- <cmd...>')
-    const res = spawnSync(cmd[0]!, cmd.slice(1), {
+    const res = spawnSync(cmd[0] ?? '', cmd.slice(1), {
       cwd: opts.cwd ?? process.cwd(), env: scrubbedEnv(), encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'], timeout: opts.timeoutMs ?? 60_000, maxBuffer: 64 * 1024 * 1024,
     })
@@ -93,12 +97,12 @@ export function runAtomicWrite(opts: AtomicWriteOptions): AtomicWriteReport {
     return {
       schema: CAST_ABI_SCHEMA, ok: true, exitCode: EXIT_OK, scriptId: 'siso-atomic-write', target: absTarget,
       format, written: false, dryRun: true, bytes: check.bytes, rows: check.rows, sha256: digest,
-      wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+      wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
     }
   }
 
   mkdirSync(dirname(absTarget), { recursive: true })
-  const tmpPath = `${absTarget}.atomic-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}.tmp`
+  const tmpPath = `${absTarget}.atomic-${process.pid}-${Date.now()}-${randomBytes(3).toString('hex')}.tmp`
   let fd: number | null = null
   try {
     fd = openSync(tmpPath, 'wx', 0o644)
@@ -108,14 +112,14 @@ export function runAtomicWrite(opts: AtomicWriteOptions): AtomicWriteReport {
     fd = null
     renameSync(tmpPath, absTarget)
   } catch (e) {
-    if (fd !== null) { try { closeSync(fd) } catch { /* ignore */ } }
-    try { rmSync(tmpPath, { force: true }) } catch { /* ignore */ }
+    if (fd !== null) { try { closeSync(fd) } catch (closeError) { reportError(`close ${tmpPath}`, closeError) } }
+    try { rmSync(tmpPath, { force: true }) } catch (cleanupError) { reportError(`remove ${tmpPath}`, cleanupError) }
     return fail(EXIT_FAIL, `atomic write failed: ${(e as Error).message}`, check.bytes, check.rows)
   }
 
   return {
     schema: CAST_ABI_SCHEMA, ok: true, exitCode: EXIT_OK, scriptId: 'siso-atomic-write', target: absTarget,
     format, written: true, dryRun: false, bytes: check.bytes, rows: check.rows, sha256: digest,
-    wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+    wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
   }
 }

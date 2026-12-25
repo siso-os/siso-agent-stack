@@ -40,7 +40,8 @@ appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({
 const opts = ${JSON.stringify(opts)}
 if (cmd === 'init') {
   const agents = existsSync(agentsPath) ? readFileSync(agentsPath, 'utf8') : ''
-  const lock = { schema: 'siso.kit-lock/2', bedrockRef: 'a'.repeat(40), params: { name: 'demo', role: 'client', guide: agents.trim() ? 'own' : 'kit' }, files: {} }
+  const lock = { schema: 'siso.kit-lock/2', bedrockRef: 'a'.repeat(40), params: { name: 'demo', role: 'client', guide: agents.trim() ? 'own' : 'kit' }, \
+files: {} }
   writeFileSync(join(target, 'kit.lock'), JSON.stringify(lock, null, 2) + '\\n')
   const kitSection = ${JSON.stringify(`${KIT_OPEN}\n## Bedrock's Agent Kit\n${KIT_CLOSE}`)}
   writeFileSync(agentsPath, agents ? agents.trimEnd() + '\\n\\n' + kitSection + '\\n' : kitSection + '\\n')

@@ -1,5 +1,6 @@
 ---
 name: 100x-roi
+# [UNVERIFIED] the number in the name is a label, not a measured speedup
 description: Rank competing projects over 90 days using measured frequency, expected benefit, maintenance and risk. Use when deciding what should come next.
 triggers:
   - allocate limited engineering time across competing investments
@@ -43,7 +44,7 @@ If setup and upkeep take six hours, the net saving is two hours.
 Break-even is 180 runs. At half the expected volume, this loses time.
 If the jobs run while nobody waits, measure compute cost separately.
 
-A projected 1.02x return is inconclusive when the measurement varies by more.
+A projected `1.02x` return is inconclusive when the measurement varies by more.
 Test the sensitive assumption on one real job before committing broader effort.
 
 ## What to deliver

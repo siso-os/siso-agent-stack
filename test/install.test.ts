@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
 import { RECEIPT, plan, sha256, sourceFiles } from '../src/install.ts'
 import { SAMPLES, cleanupTmp, copyStack, mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 after(cleanupTmp)
 const BIN = join(ROOT, 'bin/cyto-install.ts')
@@ -83,9 +84,9 @@ test('--dry-run plans every file and writes nothing, not even the target', () =>
 test('--dry-run on an installed target changes no bytes', () => {
   const t = mkTmp()
   run('--target', t)
-  const snap = readdirSync(t, { recursive: true }).sort().join()
+  const snap = readdirSync(t, { recursive: true }).toSorted().join()
   assert.equal(run('--target', t, '--dry-run').status, 0)
-  assert.equal(readdirSync(t, { recursive: true }).sort().join(), snap)
+  assert.equal(readdirSync(t, { recursive: true }).toSorted().join(), snap)
 })
 test('an unmanaged file at a destination is refused, and nothing at all is written', () => {
   const t = mkTmp()
@@ -217,8 +218,8 @@ test('plan() classifies create, unchanged and conflict directly', () => {
   run('--target', t)
   assert.ok(plan(ROOT, t, 'copy', false).every((a) => a.kind === 'unchanged'))
   writeFileSync(join(t, 'AGENTS.stack.md'), 'edited')
-  assert.equal(plan(ROOT, t, 'copy', false)[0].kind, 'conflict')
-  assert.equal(plan(ROOT, t, 'copy', true)[0].kind, 'overwrite')
+  assert.equal(must(plan(ROOT, t, 'copy', false)[0]).kind, 'conflict')
+  assert.equal(must(plan(ROOT, t, 'copy', true)[0]).kind, 'overwrite')
 })
 test('a corrupt receipt is ignored: existing differing files become conflicts', () => {
   const t = mkTmp()

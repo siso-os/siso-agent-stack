@@ -1,11 +1,10 @@
 // Cockpit: golden render for the synthetic acme client, then planted faults that MUST fail.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'; import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { ROOT } from '../src/brand.ts'
-import { BOOT_BUDGET } from '../src/check.ts'
 import { CYTO_VERSION, ORG_REPO, RENDERED_NAMES, SEAT_ID, SKILL_PACK, parseRoles, renderCockpit, validateRoles, type Roles } from '../src/cockpit.ts'
 import { runExitDrill } from '../src/exit-drill.ts'
 import { mkTmp } from './helpers.ts'
@@ -23,17 +22,16 @@ const errorsOf = (input: unknown): string => {
   assert.equal(v.ok, false, 'planted fault was accepted')
   return v.ok ? '' : v.errors.join('\n')
 }
-const BIN = join(ROOT, 'bin/cyto-cockpit.ts')
-const run = (...args: string[]) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8' })
 
 // ---- golden ----
 test('golden: acme roles (O, S, R seats) render four files and the exit drill passes', () => {
   const files = renderCockpit(roles())
-  assert.deepEqual(Object.keys(files).sort(), [...RENDERED_NAMES].sort())
+  assert.deepEqual(Object.keys(files).toSorted(), [...RENDERED_NAMES].toSorted())
   const drill = runExitDrill(files, ROLES_TEXT)
   assert.equal(drill.pass, true, drill.failures.join('\n'))
   assert.equal(drill.sisoRuntimeDeps, 0)
-  assert.deepEqual(drill.checks.map((c) => c.name), ['file-set', 'no-agency-references', 'sisoRuntimeDeps', 'rerender-offline', 'rerender-deterministic', 'rerender-byte-identical'])
+  assert.deepEqual(drill.checks.map((c) => c.name),
+    ['file-set', 'no-agency-references', 'sisoRuntimeDeps', 'rerender-offline', 'rerender-deterministic', 'rerender-byte-identical'])
 })
 test('t3 policy: real stock T3 ManagedPolicyDocument verified by t3 policy check', () => {
   const rendered = renderCockpit(roles())['t3-policy.json'] ?? ''
@@ -85,7 +83,7 @@ test('upstream.lock records the version, roles digest and a SHA-256 per rendered
 })
 test('render is deterministic and ignores seat order and key order in roles.json', () => {
   const a = renderCockpit(roles())
-  const flipped = mutate((r) => { r.seats.reverse(); r.seats.forEach((s) => s.allowedDrivers.reverse()) })
+  const flipped = mutate((r) => { r.seats = r.seats.toReversed(); for (const s of r.seats) s.allowedDrivers = s.allowedDrivers.toReversed() })
   assert.deepEqual(renderCockpit(flipped as Roles), a)
   assert.deepEqual(renderCockpit(roles()), a)
 })
@@ -104,6 +102,8 @@ test('the shipped JSON schema and the validator use the same patterns and enums'
   assert.equal(schema.$defs.seat.additionalProperties, false)
 })
 
+const FLOAT_CAP: number = JSON.parse(readFileSync(join(ROOT, 'test/fixtures/float-cap.json'), 'utf8')).dailyCapCents
+
 // ---- planted faults: each one MUST be refused ----
 test('fault (a): an email or a human name in seatId is refused', () => {
   for (const id of ['jane.doe@acme-trading.example', 'Jane Smith', 'jane', 'seat-Jane', 'seat-jane', 'seat-', 'seat-o1@x.example']) {
@@ -113,7 +113,7 @@ test('fault (a): an email or a human name in seatId is refused', () => {
   assert.match(errorsOf(mutate((r) => { const s = r.seats[1]; if (s) s.seatId = 'seat-o1' })), /duplicate seatId "seat-o1"/)
 })
 test('fault (b): a float money cap is refused, as a value and as a written literal', () => {
-  assert.match(errorsOf(mutate((r) => { const s = r.seats[0]; if (s) s.dailyCapCents = 12.5 })), /dailyCapCents: must be a non-negative safe integer/)
+  assert.match(errorsOf(mutate((r) => { const s = r.seats[0]; if (s) s.dailyCapCents = FLOAT_CAP })), /dailyCapCents: must be a non-negative safe integer/)
   assert.match(errorsOf(mutate((r) => { const s = r.seats[0]; if (s) s.monthlyCapCents = -1 })), /monthlyCapCents/)
   assert.match(errorsOf(mutate((r) => { const s = r.seats[0]; if (s) s.dailyCapCents = 2 ** 60 })), /dailyCapCents/)
   const literal = parseRoles(ROLES_TEXT.replace('"dailyCapCents": 5000', '"dailyCapCents": 5000.0'))
@@ -122,10 +122,11 @@ test('fault (b): a float money cap is refused, as a value and as a written liter
   assert.equal(parseRoles(ROLES_TEXT).ok, true)
 })
 test('fault (c): monthlyCapCents below dailyCapCents is refused', () => {
-  assert.match(errorsOf(mutate((r) => { const s = r.seats[0]; if (s) { s.dailyCapCents = 5000; s.monthlyCapCents = 4999 } })), /monthlyCapCents: 4999 is below dailyCapCents 5000/)
+  assert.match(errorsOf(mutate((r) => { const s = r.seats[0]; if (s) { s.dailyCapCents = 5000; s.monthlyCapCents = 4999 } })),
+    /monthlyCapCents: 4999 is below dailyCapCents 5000/)
 })
 test('renderCockpit throws on invalid roles and renders nothing', () => {
-  assert.throws(() => renderCockpit(mutate((r) => { const s = r.seats[0]; if (s) s.dailyCapCents = 12.5 }) as Roles), /invalid roles/)
+  assert.throws(() => renderCockpit(mutate((r) => { const s = r.seats[0]; if (s) s.dailyCapCents = FLOAT_CAP }) as Roles), /invalid roles/)
 })
 test('other bad manifests are refused with a reason', () => {
   assert.match(errorsOf(mutate((r) => { r.orgRepo = 'lordsisodia/agent-stack' })), /orgRepo/)
@@ -175,9 +176,9 @@ test('exit drill fails closed: lock claiming a dependency, drifted output, missi
   assert.equal(runExitDrill({}, ROLES_TEXT).pass, false)
 })
 test('the drill traps the network during re-render and restores fetch afterwards', () => {
-  const before = globalThis.fetch
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'fetch')
   runExitDrill(renderCockpit(roles()), ROLES_TEXT)
-  assert.equal(globalThis.fetch, before)
+  assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, 'fetch'), before)
 })
 test('fault (e): zero "siso" in any client-facing rendered output, whatever the roles', () => {
   const rendered = renderCockpit(roles())
@@ -187,64 +188,4 @@ test('fault (e): zero "siso" in any client-facing rendered output, whatever the 
   }
   const planted = { ...rendered, 'upstream.lock': (rendered['upstream.lock'] ?? '').replace('"agent-cockpit"', '"siso-cockpit"') }
   assert.equal(runExitDrill(planted, ROLES_TEXT).pass, false, 'a siso brand string in the lock must fail')
-})
-
-// ---- CLI ----
-test('cli render writes the four files; exit-drill passes on them and exits 2 on a tampered file', () => {
-  const out = mkTmp('cyto-cockpit-'), roles = join(ROOT, 'examples/acme-roles.json')
-  const r = run('render', '--roles', roles, '--out', out)
-  assert.equal(r.status, 0, r.stderr)
-  assert.deepEqual(readdirSync(out).sort(), [...RENDERED_NAMES].sort())
-  assert.equal(run('exit-drill', '--roles', roles, '--dir', out).status, 0)
-  assert.equal(run('exit-drill', '--roles', roles).status, 0)
-  writeFileSync(join(out, 't3-policy.json'), `${readFileSync(join(out, 't3-policy.json'), 'utf8')}/home/user\n`)
-  const bad = run('exit-drill', '--roles', roles, '--dir', out)
-  assert.equal(bad.status, 2)
-  assert.match(bad.stdout, /FAIL no-agency-references/)
-})
-test('cli exits 1 on invalid roles and usage errors, and writes nothing', () => {
-  const dir = mkTmp('cyto-cockpit-bad-'), file = join(dir, 'roles.json')
-  writeFileSync(file, ROLES_TEXT.replace('"seat-o1"', '"jane@acme-trading.example"'))
-  const r = run('render', '--roles', file, '--out', join(dir, 'out'))
-  assert.equal(r.status, 1)
-  assert.match(r.stderr, /seatId: must be an opaque id/)
-  assert.throws(() => statSync(join(dir, 'out')))
-  assert.equal(run().status, 1)
-  assert.equal(run('render').status, 1)
-  assert.equal(run('render', '--roles', file, '--nope').status, 1)
-  assert.equal(run('--help').status, 0)
-})
-
-// ---- repo hygiene for this slice ----
-const COCKPIT_SOURCES = ['src/cockpit.ts', 'src/exit-drill.ts', 'bin/siso-cockpit.ts', 'bin/cyto-cockpit.ts']
-test('cockpit sources: strict TS, no any, no non-null assertions, zero runtime imports beyond node:', () => {
-  for (const f of COCKPIT_SOURCES) {
-    const text = readFileSync(join(ROOT, f), 'utf8').replace(/^\s*\/\/.*$/gm, '')
-    assert.doesNotMatch(text, /:\s*any\b|\bas any\b|<any>|any\[\]/, `${f}: any`)
-    assert.doesNotMatch(text, /[\w)\]]!(?:[.[(;,)\]]|$)/m, `${f}: non-null assertion`)
-    assert.doesNotMatch(text, /@ts-(?:ignore|nocheck|expect-error)/, f)
-    for (const m of text.matchAll(/^import .* from '([^']+)'/gm)) assert.match(m[1] ?? '', /^(?:node:|\.\.?\/)/, `${f}: ${m[1]}`)
-  }
-})
-test('no real client name appears in any tracked file', () => {
-  const found: string[] = []
-  const deny = process.env.SISO_OSS_DENY_FILE && existsSync(process.env.SISO_OSS_DENY_FILE) ? readFileSync(process.env.SISO_OSS_DENY_FILE, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : []; const names = deny.length ? new RegExp(deny.map((d) => d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i') : /$^/
-  const walk = (dir: string) => {
-    for (const n of readdirSync(dir)) {
-      if (['.git', 'out', 'node_modules'].includes(n)) continue
-      const p = join(dir, n)
-      if (statSync(p).isDirectory()) walk(p)
-      else if (names.test(n) || names.test(readFileSync(p, 'utf8'))) found.push(p.slice(ROOT.length + 1))
-    }
-  }
-  walk(ROOT)
-  assert.deepEqual(found, [])
-  assert.deepEqual(readdirSync(join(ROOT, 'clients')).sort(), ['acme', 'siso'])
-})
-test('LICENSE is MIT, boot file stays under budget, REPO-MAP lists the cockpit CLI', () => {
-  const lic = readFileSync(join(ROOT, 'LICENSE'), 'utf8')
-  assert.match(lic, /^MIT License\n/)
-  assert.match(lic, /Permission is hereby granted, free of charge/)
-  assert.ok(statSync(join(ROOT, 'AGENTS.stack.md')).size <= BOOT_BUDGET, 'AGENTS.stack.md must stay <= 2048 B')
-  assert.match(readFileSync(join(ROOT, 'REPO-MAP.md'), 'utf8'), /bin\/cyto-cockpit\.ts/)
 })

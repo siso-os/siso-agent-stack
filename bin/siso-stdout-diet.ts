@@ -4,7 +4,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-core.ts'
+import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-abi.ts'
 import { DEFAULT_BUDGET_BYTES, runStdoutDiet } from '../src/stdout-diet.ts'
 
 export const META = {
@@ -24,7 +24,8 @@ function runBuiltinSelfTest(): number {
   const dir = mkdtempSync(join(tmpdir(), 'siso-stdout-diet-selftest-'))
   try {
     const happy = runStdoutDiet({ cmd: ['node', '-e', 'console.log("small ok")'], budgetBytes: 4096, spillDir: dir })
-    const noisyScript = 'for (let i = 1; i <= 5000; i++) { console.log(i === 4200 ? "ERROR: planted_defect_line_4200" : `ok line ${i} padding-0123456789`); } process.exitCode = 1;'
+    const noisyScript = 'for (let i = 1; i <= 5000; i++) { console.log(i === 4200 ? "ERROR: planted_defect_line_4200" : `ok line ${i} padding-0123456789`); ' +
+      '} process.exitCode = 1;'
     const noisy = runStdoutDiet({ cmd: ['node', '-e', noisyScript], budgetBytes: 4096, spillDir: dir })
     const spillExists = Boolean(noisy.spillPath && existsSync(noisy.spillPath))
     const spillSize = spillExists && noisy.spillPath ? readFileSync(noisy.spillPath, 'utf8').length : 0
@@ -33,7 +34,9 @@ function runBuiltinSelfTest(): number {
       !noisy.ok && noisy.exitCode === 1 && noisy.truncated &&
       noisy.outputBytes <= 4096 && noisy.summary.includes('ERROR: planted_defect_line_4200') &&
       spillExists && spillSize > 100_000
-    process.stdout.write(`${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? 0 : 1, happyOk: happy.ok, plantedDefectCaught: noisy.exitCode === 1 && noisy.summary.includes('ERROR: planted_defect_line_4200'), outputBytes: noisy.outputBytes, rawBytes: noisy.rawBytes, spillSize, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? 0 : 1, happyOk: happy.ok,
+      plantedDefectCaught: noisy.exitCode === 1 && noisy.summary.includes('ERROR: planted_defect_line_4200'), outputBytes: noisy.outputBytes,
+        rawBytes: noisy.rawBytes, spillSize, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0 })}\n`)
     return ok ? EXIT_OK : EXIT_FAIL
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
@@ -52,7 +55,7 @@ export function main(argv: readonly string[]): number {
   if (sepIdx >= 0) cmd = argv.slice(sepIdx + 1)
 
   for (let i = 0; i < flagArgs.length; i++) {
-    const a = flagArgs[i]!
+    const a = flagArgs[i] ?? ''
     if (a === '--json') { wantJson = true; continue }
     if (a === '--dry-run') { dryRun = true; continue }
     if (a === '--budget-bytes') { budgetBytes = Number(flagArgs[++i] ?? DEFAULT_BUDGET_BYTES); continue }

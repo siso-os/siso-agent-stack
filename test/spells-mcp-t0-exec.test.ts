@@ -5,10 +5,11 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
-import { DEOPT_PACKET_SCHEMA, EXIT_DEOPT, scrubbedEnv } from '../src/forge/forge-core.ts'
+import { DEOPT_PACKET_SCHEMA, EXIT_DEOPT, scrubbedEnv } from '../src/forge/forge-abi.ts'
 import { resolveSafeEntrypoint, validateEntrypoint } from '../src/spell-entrypoint.ts'
 import { handleMessage, type Deps } from '../src/spells-mcp.ts'
 import { cleanupTmp, mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 after(cleanupTmp)
 
@@ -19,7 +20,7 @@ function call(name: string, args: Record<string, unknown>, deps: Deps = {}) {
     { jsonrpc: '2.0', id: ++seq, method: 'tools/call', params: { name, arguments: args } },
     { env: env(), ...deps },
   ) as { result: { content: { text: string }[]; isError?: boolean } }
-  return { isError: r.result.isError === true, text: r.result.content[0]!.text, json: () => JSON.parse(r.result.content[0]!.text) }
+  return { isError: r.result.isError === true, text: must(r.result.content[0]).text, json: () => JSON.parse(must(r.result.content[0]).text) }
 }
 
 test('spell_exec cast executes T0-cantrip repo-xray and returns structured JSON at 0 tokens', () => {
@@ -92,7 +93,8 @@ test('entrypoint validator & resolver reject ../ traversal, absolute paths, shel
 test('live stdio siso-spells-mcp binary executes T0-cantrip repo-xray over JSON-RPC', () => {
   const req = [
     JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
-    JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'spell_exec', arguments: { action: 'cast', id: 'repo-xray', args: { repo: ROOT } } } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call',
+      params: { name: 'spell_exec', arguments: { action: 'cast', id: 'repo-xray', args: { repo: ROOT } } } }),
   ].join('\n')
   const res = spawnSync(process.execPath, [join(ROOT, 'bin/siso-spells-mcp.ts')], {
     input: req, encoding: 'utf8', env: { ...scrubbedEnv(), ...env() }, timeout: 20_000,

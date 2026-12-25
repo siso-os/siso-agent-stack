@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
 import { preflightAutoGc, runSavescumRace } from '../src/savescum/savescum-race.ts'
 import { mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 const GIT_ENV = {
   ...process.env,
@@ -48,9 +49,9 @@ test('negative control: Patch A fails verifier, Patch B passes, Patch C conflict
 
   // Patch A eliminated by $0 verifier; B and C both pass verifier
   const byId = Object.fromEntries(rep.universeResults.map((u) => [u.id, u]))
-  assert.equal(byId['patch-A-syntax-fail']!.passed, false)
-  assert.equal(byId['patch-B-valid']!.passed, true)
-  assert.equal(byId['patch-C-conflicts-with-B']!.passed, true)
+  assert.equal(must(byId['patch-A-syntax-fail']).passed, false)
+  assert.equal(must(byId['patch-B-valid']).passed, true)
+  assert.equal(must(byId['patch-C-conflicts-with-B']).passed, true)
 
   // Zero-checkout git merge-tree catches the conflicting hunk on src/math.mjs
   assert.equal(rep.ok, false)

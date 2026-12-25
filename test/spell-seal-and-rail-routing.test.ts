@@ -12,6 +12,7 @@ import {
 } from '../src/cantrips/model-rail-routing.ts'
 import { sha256, validateManifest, verifySpell } from '../src/spells.ts'
 import { TODAY, readJson } from './spells-helpers.ts'
+import type { SpellRoutingManifest } from '../src/cantrips/model-rail-routing.ts'
 
 const PROMOTED_GEMS = [
   'adversary',
@@ -30,13 +31,13 @@ test('all 8 NEON-5 promoted hub gems verify clean, scan clean on bullshit-detect
     assert.deepEqual(rep.findings, [], `${id} verifySpell findings: ${JSON.stringify(rep.findings)}`)
     const md = readFileSync(join(ROOT, 'spells', id, 'SPELL.md'), 'utf8')
     const m = readJson(join(ROOT, 'spells', id, 'spell.json'))
-    assert.equal(m.spellSha256, sha256(md), `${id} sha256 matches SPELL.md`)
+    assert.equal(m['spellSha256'], sha256(md), `${id} sha256 matches SPELL.md`)
     assert.deepEqual(scanText(md, `${id}/SPELL.md`), [], `${id} bullshit-detector clean`)
 
     // META-B provenance fix: ZERO false cursor/plugins or fabricated external SPDX!
-    assert.equal(m.lineage.upstreamRepo, 'siso-internal-hub', `${id} must record truthful siso-internal-hub lineage`)
-    assert.equal(m.lineage.upstreamCommit, null, `${id} must not carry erroneous external commit hash`)
-    assert.equal(m.lineage.license, 'siso-cleanroom', `${id} must carry truthful siso-cleanroom license`)
+    assert.equal(m['lineage']['upstreamRepo'], 'siso-internal-hub', `${id} must record truthful siso-internal-hub lineage`)
+    assert.equal(m['lineage']['upstreamCommit'], null, `${id} must not carry erroneous external commit hash`)
+    assert.equal(m['lineage']['license'], 'siso-cleanroom', `${id} must carry truthful siso-cleanroom license`)
     assert.equal(/cursor\/plugins/i.test(JSON.stringify(m)), false, `${id} must never stamp cursor/plugins`)
   }
 })
@@ -49,7 +50,7 @@ test('validateManifest refuses stamping unlicensed/restricted repos (e.g. cursor
     'https://github.com/karpathy/autoresearch',
     'https://github.com/trailofbits/skills',
   ]) {
-    const findings = validateManifest({ ...base, lineage: { ...base.lineage, upstreamRepo: badRepo } }, 'adversary', TODAY)
+    const findings = validateManifest({ ...base, lineage: { ...base['lineage'], upstreamRepo: badRepo } }, 'adversary', TODAY)
     assert.ok(findings.some((f) => f.code === 'lineage'), `expected lineage finding for ${badRepo}`)
   }
 })
@@ -63,10 +64,10 @@ test('profiles/model-rail-routing.json forbids frontier prose spells on cheap-ra
   assert.equal(classifyModelRail('gemini-4-neon', policy), 'frontier')
   assert.equal(classifyModelRail('unknown-tiny-model', policy), 'cheap-rail', 'unknown models fail closed to cheap-rail')
 
-  const superintel = readJson(join(ROOT, 'spells/superintelligence/spell.json'))
-  const bsDetector = readJson(join(ROOT, 'spells/bullshit-detector/spell.json'))
-  const adversary = readJson(join(ROOT, 'spells/adversary/spell.json'))
-  const blastRadius = readJson(join(ROOT, 'spells/blast-radius/spell.json'))
+  const superintel = readJson<SpellRoutingManifest>(join(ROOT, 'spells/superintelligence/spell.json'))
+  const bsDetector = readJson<SpellRoutingManifest>(join(ROOT, 'spells/bullshit-detector/spell.json'))
+  const adversary = readJson<SpellRoutingManifest>(join(ROOT, 'spells/adversary/spell.json'))
+  const blastRadius = readJson<SpellRoutingManifest>(join(ROOT, 'spells/blast-radius/spell.json'))
 
   // Cheap-rail (haiku): forbid frontier & cross-family prose spells, allow $0 T0-cantrip
   assert.equal(checkSpellRailCompatibility(superintel, 'claude-haiku-5-5', policy).allowed, false)
@@ -84,7 +85,7 @@ test('profiles/model-rail-routing.json forbids frontier prose spells on cheap-ra
   const batch = filterSpellsForModel([superintel, bsDetector, adversary, blastRadius], 'claude-haiku-5-5', policy)
   assert.equal(batch.rail, 'cheap-rail')
   assert.deepEqual(batch.allowed.map((r) => r.spellId), ['bullshit-detector'])
-  assert.deepEqual(batch.blocked.map((r) => r.spellId).sort(), ['adversary', 'blast-radius', 'superintelligence'])
+  assert.deepEqual(batch.blocked.map((r) => r.spellId).toSorted(), ['adversary', 'blast-radius', 'superintelligence'])
 })
 
 test('manifests/hub-disenchantment-triage.json is present, valid JSON, read-only ledger, with no personal paths', () => {

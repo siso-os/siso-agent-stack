@@ -2,16 +2,17 @@
 // Scrubs secret/unsafe tokens before logging and matches recurring ad-hoc bash pipelines to $0 registered buttons.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { checkUnsafeToken, loadRegistryIndex, type IndexEntry } from './forge-core.ts'
+import { checkUnsafeToken, loadRegistryIndex, type IndexEntry } from './forge-abi.ts'
+import { isRecord, tryParseJson } from '../parse-json.ts'
 
-export const TRACE_TAP_SCHEMA = 'siso.trace-tap/1'
-export const PRETOOL_NUDGE_SCHEMA = 'siso.pretool-nudge/1'
+const TRACE_TAP_SCHEMA = 'siso.trace-tap/1'
+const PRETOOL_NUDGE_SCHEMA = 'siso.pretool-nudge/1'
 
 export interface PassiveTraceEntry {
   readonly schema?: typeof TRACE_TAP_SCHEMA; readonly ts: string; readonly runId: string; readonly spell: string
   readonly seq: number; readonly kind: 'bash' | 'check' | 'tool' | 'edit' | 'hook'
   readonly command?: string | null; readonly argv?: readonly string[] | null
-  readonly exitCode: number; readonly passed: boolean; readonly wallMs?: number; readonly tokens?: number; readonly scrubbed?: boolean
+  readonly exitCode: number; readonly passed: boolean; readonly wallMs?: number | undefined; readonly tokens?: number | undefined; readonly scrubbed?: boolean
 }
 
 export interface NudgeRule {
@@ -95,20 +96,25 @@ export function appendTraceTap(tracePath: string, entry: Omit<PassiveTraceEntry,
   return row
 }
 
+const isPassiveTraceEntry = (v: unknown): v is PassiveTraceEntry => isRecord(v) && typeof v['runId'] === 'string' && typeof v['spell'] === 'string'
+
 export function readTraceTap(tracePath: string): PassiveTraceEntry[] {
   const abs = resolve(tracePath)
   if (!existsSync(abs)) return []
   const out: PassiveTraceEntry[] = []
   for (const line of readFileSync(abs, 'utf8').split('\n')) {
     if (!line.trim()) continue
-    try { const obj = JSON.parse(line) as PassiveTraceEntry; if (typeof obj.runId === 'string' && typeof obj.spell === 'string') out.push(obj) } catch { /* ignore */ }
+    // A torn line parses to undefined and is skipped.
+    const row = tryParseJson(line)
+    if (isPassiveTraceEntry(row)) out.push(row)
   }
   return out
 }
 
 export interface PretoolNudgeReport {
   readonly schema: typeof PRETOOL_NUDGE_SCHEMA; readonly ok: true; readonly matched: boolean; readonly cmd: string; readonly nudge: string | null
-  readonly suggestion: { readonly id: string; readonly command: string; readonly tier: 'T0-cantrip'; readonly savedTokensEst: number; readonly score: number; readonly reason: string } | null
+  readonly suggestion: { readonly id: string; readonly command: string; readonly tier: 'T0-cantrip'; readonly savedTokensEst: number; readonly score: number;
+    readonly reason: string } | null
   readonly wallMs: number; readonly tokens: 0; readonly costUsd: 0
 }
 
@@ -117,25 +123,28 @@ function scoreRegistryEntry(cmdLower: string, entry: IndexEntry): { score: numbe
   const reasons: string[] = []
   const idWords = entry.id.split('-').filter((w) => w.length >= 3)
   if (cmdLower.includes(entry.id)) { score += 10; reasons.push(`id:${entry.id}`) }
-  for (const trig of entry.triggers) { const tl = trig.toLowerCase(); if (tl.length >= 4 && cmdLower.includes(tl)) { score += 8; reasons.push(`trigger:${trig}`) } }
+  for (const trig of entry.triggers) { const tl = trig.toLowerCase();
+    if (tl.length >= 4 && cmdLower.includes(tl)) { score += 8; reasons.push(`trigger:${trig}`) } }
   const matchedWords = idWords.filter((w) => cmdLower.includes(w))
   if (idWords.length > 0 && matchedWords.length === idWords.length) { score += 6; reasons.push(`tokens:${matchedWords.join('+')}`) }
   return { score, reason: reasons.join(', ') }
 }
 
 /** Match an ad-hoc shell command against registered $0 buttons + builtin patterns in <5ms. */
-export function pretoolNudge(opts: { cmd: string; registryDir?: string }): PretoolNudgeReport {
+export function pretoolNudge(opts: { cmd: string; registryDir?: string | undefined }): PretoolNudgeReport {
   const t0 = performance.now()
   const cmd = opts.cmd.trim(), cmdLower = cmd.toLowerCase()
   if (/^\s*(?:siso-cast|siso-forge|siso-stdout-diet|siso-bin-sync|siso-bullshit-detector)\b/.test(cmd)) {
-    return { schema: PRETOOL_NUDGE_SCHEMA, ok: true, matched: false, cmd, nudge: null, suggestion: null, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 }
+    return { schema: PRETOOL_NUDGE_SCHEMA, ok: true, matched: false, cmd, nudge: null, suggestion: null, wallMs: Number((performance.now() - t0).toFixed(3)),
+      tokens: 0, costUsd: 0 }
   }
   let best: PretoolNudgeReport['suggestion'] = null
   if (opts.registryDir && existsSync(resolve(opts.registryDir))) {
     for (const s of loadRegistryIndex(opts.registryDir).scripts) {
       const { score, reason } = scoreRegistryEntry(cmdLower, s)
       if (score >= 6 && (!best || score > best.score)) {
-        best = { id: s.id, command: `siso-cast ${s.id} --registry ${opts.registryDir} --json`, tier: 'T0-cantrip', savedTokensEst: s.savedTokensEst, score, reason: `registered button match (${reason})` }
+        best = { id: s.id, command: `siso-cast ${s.id} --registry ${opts.registryDir} --json`, tier: 'T0-cantrip', savedTokensEst: s.savedTokensEst, score,
+          reason: `registered button match (${reason})` }
       }
     }
   }
@@ -145,5 +154,6 @@ export function pretoolNudge(opts: { cmd: string; registryDir?: string }): Preto
     }
   }
   const nudge = best ? `TIP ($0 T0-cantrip): replace ad-hoc bash with \`${best.command}\` (~${best.savedTokensEst} tok saved; ${best.reason})` : null
-  return { schema: PRETOOL_NUDGE_SCHEMA, ok: true, matched: best !== null, cmd, nudge, suggestion: best, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 }
+  return { schema: PRETOOL_NUDGE_SCHEMA, ok: true, matched: best !== null, cmd, nudge, suggestion: best, wallMs: Number((performance.now() - t0).toFixed(3)),
+    tokens: 0, costUsd: 0 }
 }

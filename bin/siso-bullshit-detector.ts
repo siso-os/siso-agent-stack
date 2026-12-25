@@ -12,7 +12,8 @@ const SKIP = new Set(['node_modules', '.git'])
 
 function expand(p: string): string[] {
   if (!statSync(p).isDirectory()) return [p]
-  return readdirSync(p).sort().flatMap((n) => (SKIP.has(n) ? [] : expand(join(p, n)))).filter((f) => statSync(f).isDirectory() || /\.(md|markdown|txt)$/.test(f))
+  return readdirSync(p).toSorted().flatMap((n) => (SKIP.has(n) ? [] : expand(join(p, n)))).filter((f) => statSync(f).isDirectory()
+    || /\.(md|markdown|txt)$/.test(f))
 }
 
 export function main(argv: string[]): number {

@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { renderFamiliarReport } from './familiar-vaccine.ts'
 import { loadPrOutcomes, recordPrOutcome } from './familiar-radar.ts'
 import { recordCycleSpend } from './familiar-tithe.ts'
+import { parseJson } from './parse-json.ts'
 
 export type ShipExec = (bin: string, args: string[], cwd: string) => { status: number; stdout: string; stderr: string }
 
@@ -19,7 +20,7 @@ export type ShipPrOptions = {
   objectiveId: string
   objectiveTitle: string
   objectiveCategory: string
-  objectiveDir?: string
+  objectiveDir?: string | undefined
   authorVendor: string
   judgeVendor: string
   changedFiles: string[]
@@ -31,7 +32,7 @@ export type ShipPrOptions = {
   draft?: boolean
   kind?: 'work' | 'tithe'
   extraLabels?: string[]
-  tokens?: number
+  tokens?: number | undefined
   exec?: ShipExec
 }
 
@@ -93,7 +94,8 @@ export function shipFamiliarPr(opts: ShipPrOptions): ShipPrResult {
 
   const prefix = kind === 'tithe' ? 'chore(familiar-tithe)' : 'fix(familiar)'
   const commitTitle = `${prefix}: ${opts.objectiveTitle.slice(0, 72)}`
-  const commitBody = `Objective: ${opts.objectiveId} (${opts.objectiveCategory})\nDiff: ${opts.changedFiles.length} file(s), ${opts.diffLoc} LOC\nVerified: ${opts.verifyCmd}\nRun-Id: ${opts.runId}`
+  const commitBody = `Objective: ${opts.objectiveId} (${opts.objectiveCategory})\nDiff: ${opts.changedFiles.length} file(s), ${opts
+    .diffLoc} LOC\nVerified: ${opts.verifyCmd}\nRun-Id: ${opts.runId}`
   const commit = exec('git', ['commit', '-m', commitTitle, '-m', commitBody], wt)
   if (commit.status !== 0) return fail(`git commit failed: ${commit.stderr.trim() || commit.stdout.trim()}`, branch)
 
@@ -136,12 +138,13 @@ export function syncPrOutcomes(
   const existing = loadPrOutcomes(root)
   const seen = new Set(existing.map((o) => o.prUrl))
 
-  const r = exec('gh', ['pr', 'list', '--label', 'familiar', '--state', 'all', '--limit', String(opts.limit ?? 50), '--json', 'url,state,headRefName,labels'], root)
+  const r = exec('gh', ['pr', 'list', '--label', 'familiar', '--state', 'all', '--limit', String(opts.limit ?? 50), '--json', 'url,state,headRefName,labels'],
+    root)
   if (r.status !== 0) {
     return { ok: false, added: 0, skipped: 0, total: existing.length, error: r.stderr.trim() || 'gh pr list failed' }
   }
   let parsed: unknown
-  try { parsed = JSON.parse(r.stdout || '[]') } catch (e) {
+  try { parsed = parseJson(r.stdout || '[]') } catch (e) {
     return { ok: false, added: 0, skipped: 0, total: existing.length, error: `invalid JSON: ${(e as Error).message}` }
   }
   if (!Array.isArray(parsed)) return { ok: true, added: 0, skipped: 0, total: existing.length, error: null }
@@ -160,7 +163,8 @@ export function syncPrOutcomes(
       : []
     const catLabel = labels.find((l) => l.startsWith('cat:'))?.slice(4)
     const head = typeof pr.headRefName === 'string' ? pr.headRefName : ''
-    const category = catLabel || (head.includes('tithe') ? 'tithe' : head.includes('verify-fail') ? 'verify-failure' : head.includes('gh-issue') ? 'github-issue' : 'custom-objective')
+    const category = catLabel || (head.includes('tithe') ? 'tithe' : head.includes('verify-fail') ? 'verify-failure' : head.includes('gh-issue')
+      ? 'github-issue' : 'custom-objective')
     recordPrOutcome(root, { prUrl: pr.url.trim(), category, dir: '.', outcome: state === 'MERGED' ? 'merged' : 'closed' })
     seen.add(pr.url.trim())
     added++

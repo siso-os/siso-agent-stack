@@ -7,11 +7,12 @@
 //   bifrost-virtual-keys.json    per-seat integer-cent caps; names an env var per seat, never a key
 //   upstream.lock                generator version plus SHA-256 of every rendered file; brand-neutral
 import { createHash } from 'node:crypto'
+import { parseJson } from './parse-json.ts'
 
 export const SISO_VERSION = '1.3.0'
 /** @deprecated Use SISO_VERSION. */
 export const CYTO_VERSION = SISO_VERSION
-export const ROLES_SCHEMA_ID = 'siso.cockpit-roles/1'
+const ROLES_SCHEMA_ID = 'siso.cockpit-roles/1'
 export const RENDERED_NAMES = ['bifrost-virtual-keys.json', 'claude-managed-settings.json', 't3-policy.json', 'upstream.lock'] as const
 
 export type Tier = 'O' | 'S' | 'R'
@@ -31,11 +32,11 @@ export type Roles = { schema: string; orgDisplayName: string; orgRepo: string; d
 export type RenderedFiles = Record<string, string>
 export type Validation = { ok: true; roles: Roles } | { ok: false; errors: string[] }
 
-export const TIERS: readonly Tier[] = ['O', 'S', 'R']
-export const DRIVERS: readonly Driver[] = ['claude', 'codex', 'antigravity']
+const TIERS: readonly Tier[] = ['O', 'S', 'R']
+const DRIVERS: readonly Driver[] = ['claude', 'codex', 'antigravity']
 // Stock T3 has no read-only runtimeMode; Tier R pairs approval-required in T3 with read-only permissions in Claude settings.
-export const TIER_MODE: Readonly<Record<Tier, RuntimeMode>> = { O: 'auto-accept-edits', S: 'approval-required', R: 'approval-required' }
-export const T3_DRIVER_MAP: Readonly<Record<Driver, T3Driver>> = { claude: 'claudeAgent', codex: 'codex', antigravity: 'antigravity' }
+const TIER_MODE: Readonly<Record<Tier, RuntimeMode>> = { O: 'auto-accept-edits', S: 'approval-required', R: 'approval-required' }
+const T3_DRIVER_MAP: Readonly<Record<Driver, T3Driver>> = { claude: 'claudeAgent', codex: 'codex', antigravity: 'antigravity' }
 
 // These three mirror cockpit/roles.schema.json; test/cockpit.test.ts fails if they drift.
 export const SEAT_ID = /^seat-(?=[a-z0-9-]*[0-9])[a-z0-9-]+$/
@@ -61,7 +62,8 @@ function checkSeat(v: unknown, i: number): { seat?: Seat; errors: string[] } {
   if (!isObj(v)) return { errors: [`${at}: must be an object`] }
   const errors = [...extra(v, SEAT_KEYS, at), ...missing(v, SEAT_KEYS, at)]
   const { seatId, tier, dailyCapCents: day, monthlyCapCents: month, allowedDrivers, skillPacks, connectAllowed } = v
-  if (isStr(seatId) && !SEAT_ID.test(seatId)) errors.push(`${at}.seatId: must be an opaque id like "seat-a1" (seat- + lowercase letters, digits, dashes, at least one digit); names and emails are refused`)
+  if (isStr(seatId) && !SEAT_ID.test(seatId)) errors
+    .push(`${at}.seatId: must be an opaque id like "seat-a1" (seat- + lowercase letters, digits, dashes, at least one digit); names and emails are refused`)
   else if (isStr(seatId) && AGENCY_BRAND.test(seatId)) errors.push(`${at}.seatId: must not carry an agency brand`)
   else if ('seatId' in v && !isStr(seatId)) errors.push(`${at}.seatId: must be a string`)
   if ('tier' in v && !isTier(tier)) errors.push(`${at}.tier: must be one of ${TIERS.join(', ')}`)
@@ -69,17 +71,20 @@ function checkSeat(v: unknown, i: number): { seat?: Seat; errors: string[] } {
   if ('monthlyCapCents' in v && !cents(month)) errors.push(`${at}.monthlyCapCents: must be a non-negative safe integer (whole cents, no floats)`)
   else if (cents(day) && cents(month) && month < day) errors.push(`${at}.monthlyCapCents: ${month} is below dailyCapCents ${day}`)
   if ('allowedDrivers' in v) {
-    if (!Array.isArray(allowedDrivers) || allowedDrivers.length === 0 || !allowedDrivers.every(isDriver) || new Set(allowedDrivers).size !== allowedDrivers.length) {
+    if (!Array.isArray(allowedDrivers) || allowedDrivers.length === 0 || !allowedDrivers.every(isDriver)
+      || new Set(allowedDrivers).size !== allowedDrivers.length) {
       errors.push(`${at}.allowedDrivers: a non-empty list of unique drivers from ${DRIVERS.join(', ')}`)
     }
   }
   if ('skillPacks' in v) {
-    if (!Array.isArray(skillPacks) || !skillPacks.every((p) => isStr(p) && SKILL_PACK.test(p) && !AGENCY_BRAND.test(p)) || new Set(skillPacks).size !== skillPacks.length) {
+    if (!Array.isArray(skillPacks) || !skillPacks.every((p) => isStr(p) && SKILL_PACK.test(p) && !AGENCY_BRAND.test(p))
+      || new Set(skillPacks).size !== skillPacks.length) {
       errors.push(`${at}.skillPacks: unique pack names (lowercase letters, digits, . _ -), none carrying an agency brand`)
     }
   }
   if ('connectAllowed' in v && typeof connectAllowed !== 'boolean') errors.push(`${at}.connectAllowed: must be a boolean`)
-  if (errors.length > 0 || !isStr(seatId) || !isTier(tier) || !cents(day) || !cents(month) || !Array.isArray(allowedDrivers) || !Array.isArray(skillPacks) || typeof connectAllowed !== 'boolean') return { errors }
+  if (errors.length > 0 || !isStr(seatId) || !isTier(tier) || !cents(day) || !cents(month) || !Array.isArray(allowedDrivers) || !Array.isArray(skillPacks)
+    || typeof connectAllowed !== 'boolean') return { errors }
   return {
     errors,
     seat: {
@@ -96,7 +101,8 @@ export function validateRoles(input: unknown): Validation {
   const { schema, orgDisplayName, orgRepo, defaultTier, seats } = input
   if ('schema' in input && schema !== ROLES_SCHEMA_ID) errors.push(`schema: must be "${ROLES_SCHEMA_ID}"`)
   if ('orgDisplayName' in input) {
-    if (!isStr(orgDisplayName) || orgDisplayName.length > 80 || !DISPLAY_NAME.test(orgDisplayName) || /[\u0000-\u001f]/.test(orgDisplayName)) errors.push('orgDisplayName: 1-80 characters, no markup, no "@", no slashes')
+    if (!isStr(orgDisplayName) || orgDisplayName.length > 80 || !DISPLAY_NAME.test(orgDisplayName) || /\p{Cc}/u.test(orgDisplayName)) errors
+      .push('orgDisplayName: 1-80 characters, no markup, no "@", no slashes')
     else if (AGENCY_BRAND.test(orgDisplayName)) errors.push('orgDisplayName: must be white-label (no agency brand)')
   }
   if ('orgRepo' in input) {
@@ -108,9 +114,9 @@ export function validateRoles(input: unknown): Validation {
   if ('seats' in input) {
     if (!Array.isArray(seats) || seats.length === 0 || seats.length > 200) errors.push('seats: a list of 1 to 200 seats')
     else {
-      seats.forEach((s, i) => { const r = checkSeat(s, i); errors.push(...r.errors); if (r.seat) good.push(r.seat) })
+      for (const [i, s] of seats.entries()) { const r = checkSeat(s, i); errors.push(...r.errors); if (r.seat) good.push(r.seat) }
       const ids = good.map((s) => s.seatId)
-      ids.filter((id, i) => ids.indexOf(id) !== i).forEach((id) => errors.push(`seats: duplicate seatId "${id}"`))
+      for (const [i, id] of ids.entries()) if (ids.indexOf(id) !== i) errors.push(`seats: duplicate seatId "${id}"`)
     }
   }
   if (errors.length > 0 || !isStr(orgDisplayName) || !isStr(orgRepo) || !isTier(defaultTier)) return { ok: false, errors }
@@ -120,23 +126,24 @@ export function validateRoles(input: unknown): Validation {
 /** Parse roles.json text. A float written as a money cap (12.5) is refused here, where the literal is still visible. */
 export function parseRoles(text: string): Validation {
   let data: unknown
-  try { data = JSON.parse(text) } catch { return { ok: false, errors: ['roles: not valid JSON'] } }
+  try { data = parseJson(text) } catch { return { ok: false, errors: ['roles: not valid JSON'] } }
   const v = validateRoles(data)
-  if (MONEY_FLOAT.test(text)) return { ok: false, errors: [...(v.ok ? [] : v.errors), 'money: a cap is written as a decimal or exponent literal; use whole integer cents'] }
+  if (MONEY_FLOAT.test(text)) return { ok: false, errors: [...(v.ok ? [] : v.errors),
+    'money: a cap is written as a decimal or exponent literal; use whole integer cents'] }
   return v
 }
 
 const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex')
 const json = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`
-const sortedUnique = <T extends string>(xs: T[]): T[] => [...new Set(xs)].sort()
+const sortedUnique = <T extends string>(xs: T[]): T[] => [...new Set(xs)].toSorted()
 const bySeat = (a: Seat, b: Seat): number => (a.seatId < b.seatId ? -1 : a.seatId > b.seatId ? 1 : 0)
 
 /** Canonical form: seats ordered by id, lists sorted, so field order in roles.json never changes the output. */
-export function canonicalRoles(r: Roles): Roles {
-  const seats = r.seats.map((s) => ({ ...s, allowedDrivers: sortedUnique(s.allowedDrivers), skillPacks: sortedUnique(s.skillPacks) })).sort(bySeat)
+function canonicalRoles(r: Roles): Roles {
+  const seats = r.seats.map((s) => ({ ...s, allowedDrivers: sortedUnique(s.allowedDrivers), skillPacks: sortedUnique(s.skillPacks) })).toSorted(bySeat)
   return { schema: r.schema, orgDisplayName: r.orgDisplayName, orgRepo: r.orgRepo, defaultTier: r.defaultTier, seats }
 }
-export const rolesDigest = (r: Roles): string => sha256(json(canonicalRoles(r)))
+const rolesDigest = (r: Roles): string => sha256(json(canonicalRoles(r)))
 
 function policyFor(seats: Seat[]): { maxRuntimeMode: RuntimeMode; allowedDrivers: T3Driver[]; connect: boolean } | undefined {
   const first = seats[0]
@@ -207,7 +214,7 @@ export function renderCockpit(input: Roles, opts: { sisoVersion?: string; cytoVe
     rolesSchema: 'cockpit-roles/1',
     agencyRuntimeDeps: 0,
     rolesSha256: rolesDigest(r),
-    files: Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)).map(([n, c]) => [n, sha256(c)])),
+    files: Object.fromEntries(Object.entries(files).toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([n, c]) => [n, sha256(c)])),
   }
   return { ...files, 'upstream.lock': json(lock) }
 }

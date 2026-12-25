@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { CLIENTS, ROOT, loadBrand } from '../src/brand.ts'
 import { LeakError, loadCreatorHashes, type CreatorHashes } from '../src/leak.ts'
 import { renderDeck } from '../showcase/render-deck.ts'
+import { asRecord, parseJson } from '../src/parse-json.ts'
 
 const USAGE = `usage: siso-showcase <brief.json> --brand ${CLIENTS.join('|')} [--out <dir>] [--creator-hashes <file>]`
 
@@ -16,25 +17,25 @@ export function main(argv: string[]): number {
   let briefPath: string | undefined, brandSlug: string | undefined, out: string | undefined
   const hashFiles: string[] = []
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
+    const a = argv[i] ?? ''
     if (a === '--brand') brandSlug = argv[++i]
     else if (a === '--out') out = argv[++i]
-    else if (a === '--creator-hashes') hashFiles.push(argv[++i])
+    else if (a === '--creator-hashes') hashFiles.push(argv[++i] ?? '')
     else if (a === '-h' || a === '--help') { console.log(USAGE); return 0 }
     else if (!a.startsWith('-') && !briefPath) briefPath = a
     else { console.error(`unknown argument: ${a}\n${USAGE}`); return 1 }
   }
   if (!briefPath || !brandSlug) { console.error(USAGE); return 1 }
-  for (const file of [process.env.SISO_CREATOR_HASHES, process.env.CYTO_CREATOR_HASHES]) {
+  for (const file of [process.env['SISO_CREATOR_HASHES'], process.env['CYTO_CREATOR_HASHES']]) {
     if (file && !hashFiles.includes(file)) hashFiles.push(file)
   }
   try {
     const creatorHashes: CreatorHashes[] = hashFiles.map((f) => loadCreatorHashes(f))
     const scan = { creatorHashes }
     const brand = loadBrand(brandSlug, scan)
-    const brief = JSON.parse(readFileSync(briefPath, 'utf8')) as { slug?: string }
+    const brief = asRecord(parseJson(readFileSync(briefPath, 'utf8')))
     const deck = renderDeck(brief, brand, scan)
-    const dir = resolve(out ?? join(ROOT, 'out', `${brand.slug}-${brief.slug}`))
+    const dir = resolve(out ?? join(ROOT, 'out', `${brand.slug}-${brief['slug']}`))
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'index.html'), deck.page)
     writeFileSync(join(dir, 'fragment.html'), deck.fragment)
@@ -42,7 +43,7 @@ export function main(argv: string[]): number {
     console.log(`leak scan: clean${lists}`)
     console.log(`wrote ${join(dir, 'index.html')} (${Buffer.byteLength(deck.page)} B)`)
     console.log(`wrote ${join(dir, 'fragment.html')} (${Buffer.byteLength(deck.fragment)} B)`)
-    console.log(`publish: show-page ${dir} ${brand.slug}-${brief.slug}`)
+    console.log(`publish: show-page ${dir} ${brand.slug}-${brief['slug']}`)
     return 0
   } catch (e) {
     if (e instanceof LeakError) {
@@ -55,4 +56,4 @@ export function main(argv: string[]): number {
   }
 }
 
-if (import.meta.main ?? process.argv[1] === new URL(import.meta.url).pathname) process.exitCode = main(process.argv.slice(2))
+if (import.meta.main) process.exitCode = main(process.argv.slice(2))

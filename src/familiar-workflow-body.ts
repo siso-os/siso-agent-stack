@@ -218,7 +218,8 @@ const familiar = workflow(
         if (openDraft) args.push("--draft");
         const parsed = parseJsonStrict<typeof ShipPrOut.Type>(yield* runNodeCli(FAMILIAR_BIN, args), "ship-pr");
         yield* recordTrace(payload.repo, run.id, "ship-pr", "siso-familiar", "reversible", parsed.ok ? 0 : 1);
-        return { ok: Boolean(parsed.ok), prUrl: parsed.prUrl ?? null, branch: parsed.branch ?? null, commitSha: parsed.commitSha ?? null, error: parsed.error ?? null };
+        return { ok: Boolean(parsed.ok), prUrl: parsed.prUrl ?? null, branch: parsed.branch ?? null, commitSha: parsed.commitSha ?? null, error: \
+parsed.error ?? null };
       }),
     );
     if (!shipped.ok || !shipped.prUrl) return yield* stop(\`ship-pr failed: \${shipped.error ?? "unknown error"}\`);

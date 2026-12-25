@@ -25,7 +25,8 @@ function runBuiltinSelfTest(): number {
     const noopCaught = runSelfTestGate({ validator: ['node', '-e', 'process.exit(0)'], fixturesDir: dir, targetGlob: 'target.mjs', cwd: dir })
     const spellGate = runSpellVerifySelfTest()
     const ok = realPass.ok && !noopCaught.ok && noopCaught.exitCode === 1 && spellGate.ok
-    process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok, exitCode: ok ? 0 : 1, realValidatorPassed: realPass.ok, plantedNoopCaught: !noopCaught.ok, spellVerifySelfTestOk: spellGate.ok, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok, exitCode: ok ? 0 : 1, realValidatorPassed: realPass.ok,
+      plantedNoopCaught: !noopCaught.ok, spellVerifySelfTestOk: spellGate.ok, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0 })}\n`)
     return ok ? 0 : 1
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }

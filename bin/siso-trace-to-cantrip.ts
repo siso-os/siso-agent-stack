@@ -27,11 +27,13 @@ function runBuiltinSelfTest(): number {
     const res = promoteTracesToDisk(tp, join(dir, 'out'), { spell: 'js-syntax-gate' })
     // Planted defect: < minRuns must throw
     const shortPath = join(dir, 'short.jsonl')
-    writeFileSync(shortPath, `${JSON.stringify({ runId: 'r1', spell: 'js-syntax-gate', seq: 0, kind: 'check', argv: ['node', '--check', 'a.mjs'], exitCode: 0, passed: true })}\n`)
+    writeFileSync(shortPath, `${JSON.stringify({ runId: 'r1', spell: 'js-syntax-gate', seq: 0, kind: 'check', argv: ['node', '--check', 'a.mjs'], exitCode: 0,
+      passed: true })}\n`)
     let shortRejected = false
     try { promoteTracesToDisk(shortPath, join(dir, 'out2'), { spell: 'js-syntax-gate', minRuns: 3 }) } catch { shortRejected = true }
     const ok = res.ok && res.negControlPassed && shortRejected
-    process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok, exitCode: ok ? 0 : 1, compileMs: res.compileMs, negControlPassed: res.negControlPassed, shortTraceRejected: shortRejected, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok, exitCode: ok ? 0 : 1, compileMs: res.compileMs, negControlPassed: res
+      .negControlPassed, shortTraceRejected: shortRejected, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0 })}\n`)
     return ok ? 0 : 1
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
@@ -44,7 +46,7 @@ export function main(argv: string[]): number {
   if (argv.includes('--self-test')) return runBuiltinSelfTest()
   let tracesPath = '', outDir = '', spell: string | undefined, minRuns = DEFAULT_MIN_RUNS
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--json') continue
     if (a === '--traces') tracesPath = argv[++i] ?? ''
     else if (a === '--out') outDir = argv[++i] ?? ''
@@ -53,7 +55,8 @@ export function main(argv: string[]): number {
     else { console.error(`siso-trace-to-cantrip: unknown arg ${a}`); return 2 }
   }
   if (!tracesPath || !outDir || !existsSync(resolve(tracesPath))) {
-    process.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, reason: 'required: existing --traces <jsonl> and --out <dir>', tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, reason: 'required: existing --traces <jsonl> and --out <dir>', tokens: 0, costUsd: 0 })}\n`
+    )
     return 2
   }
   try {

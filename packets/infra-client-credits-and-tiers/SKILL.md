@@ -22,7 +22,7 @@ Read again after a representative task. Check for overlapping work,
 top-ups, delayed posting or resets before subtracting.
 
 For a single continuous window, divide the change by elapsed hours.
-A change from 12% to 15% in 20 minutes is 9 percentage points per hour.
+A change from `12%` to `15%` in 20 minutes is 9 percentage points per hour.
 At that pace, 85 points would last about 9.4 hours if the limit stays fixed.
 Report the scheduled reset separately. A coarse display can hide a small change.
 

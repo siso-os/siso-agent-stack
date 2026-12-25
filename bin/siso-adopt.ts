@@ -65,7 +65,7 @@ export function main(argv: string[]): number {
       else throw new Error(`unknown argument: ${a}`)
     }
 
-    for (const file of [process.env.SISO_CREATOR_HASHES, process.env.CYTO_CREATOR_HASHES]) {
+    for (const file of [process.env['SISO_CREATOR_HASHES'], process.env['CYTO_CREATOR_HASHES']]) {
       if (file && !hashFiles.includes(file)) hashFiles.push(file)
     }
     const creatorHashes: CreatorHashes[] = hashFiles.map((f) => loadCreatorHashes(f))
@@ -106,4 +106,4 @@ export function main(argv: string[]): number {
   }
 }
 
-if (import.meta.main ?? process.argv[1] === new URL(import.meta.url).pathname) process.exitCode = main(process.argv.slice(2))
+if (import.meta.main) process.exitCode = main(process.argv.slice(2))

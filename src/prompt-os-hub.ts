@@ -4,7 +4,7 @@ import type { LeaderboardRow, PromptUsageReport, PromptsCatalog } from './prompt
 
 export interface HubRenderOptions {
   readonly embedded?: boolean
-  readonly title?: string
+  readonly title?: string | undefined
   readonly usage?: PromptUsageReport
 }
 
@@ -37,7 +37,7 @@ function fallbackUsage(catalog: PromptsCatalog, leaderboard: { missions: Leaderb
       untestedMissions: missions.filter((m) => m.status === 'untested').length,
       coverageLabel: `${spawned} of ${catalog.missions.length} missions`,
       totalReceipts: leaderboard.totalReceipts, totalPrsShipped: totalPrs,
-      overallWinRate: leaderboard.totalReceipts ? +(totalWins / leaderboard.totalReceipts).toFixed(3) : 0,
+      overallWinRate: leaderboard.totalReceipts ? Number((totalWins / leaderboard.totalReceipts).toFixed(3)) : 0,
     },
     missions, untestedMissionIds: missions.filter((m) => m.status === 'untested').map((m) => m.id), recent: [],
   }
@@ -109,7 +109,8 @@ ${HUB_BASE_CSS}
       <h2 class="panel-title">Live Usage &amp; Mission Proof (${esc(cov.coverageLabel)} spawned)</h2>
       <span class="muted">Live CLI/MCP log: <code>siso-prompt usage --json</code></span>
     </div>
-    <div class="cov-bar"><div class="cov-fill" id="cov-fill" style="width:${Math.round((cov.spawnedMissions / Math.max(1, cov.totalMissions)) * 100)}%"></div></div>
+    <div class="cov-bar"><div class="cov-fill" id="cov-fill" style="width:${Math
+      .round((cov.spawnedMissions / Math.max(1, cov.totalMissions)) * 100)}%"></div></div>
     <div class="split-2">
       <div class="subcard"><div class="slot-label">Channels &amp; Top Repos</div><div id="usage-repos" class="pills"></div></div>
       <div class="subcard"><div class="slot-label">Top Composed Bricks</div><div id="usage-bricks" class="pills"></div></div>
@@ -145,9 +146,12 @@ ${HUB_BASE_CSS}
       </div>
     </div>
     <div class="composer-inputs">
-      <div class="field"><label for="in-repo">Target Repo / Scope</label><input id="in-repo" value="acme-app" placeholder="e.g. acme-app or siso-agent-stack" /></div>
-      <div class="field"><label for="in-goal">Concrete Mission Goal (optional)</label><input id="in-goal" placeholder="e.g. Cut startup latency and verify on DEV" /></div>
-      <div class="field"><label for="in-walls">Hard Walls (comma-separated)</label><input id="in-walls" value="DEV only (prod frozen), Heavy runs off-laptop" /></div>
+      <div class="field"><label for="in-repo">Target Repo / Scope</label><input id="in-repo" value="acme-app" placeholder="e.g. acme-app or \
+siso-agent-stack" /></div>
+      <div class="field"><label for="in-goal">Concrete Mission Goal (optional)</label><input id="in-goal" placeholder="e.g. Cut startup latency and verify \
+on DEV" /></div>
+      <div class="field"><label for="in-walls">Hard Walls (comma-separated)</label><input id="in-walls" value="DEV only (prod frozen), Heavy runs \
+off-laptop" /></div>
       <div class="field"><label for="in-cli">Equivalent CLI Command</label><input id="in-cli" readonly /></div>
     </div>
     <div class="slots" id="brick-slots"></div>

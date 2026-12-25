@@ -134,10 +134,11 @@ workflow(
               };
             }
             for (const f of parsed.changedFiles ?? []) {
-              if (/^vaccines\/.*\.json$/i.test(f)) {
+              if (/^vaccines[/].*[.]json$/i.test(f)) {
                 const vc = yield* runNodeCli(FAMILIAR_BIN, ["vaccine-check", join(targetDir, f), "--json"]);
                 if (vc.status !== 0) {
-                  return { ok: false, violationCount: 1, changedFiles: parsed.changedFiles ?? [], diffLoc: parsed.diffLoc ?? 0, summary: \`vaccine-check failed: \${f}\` };
+                  return { ok: false, violationCount: 1, changedFiles: parsed.changedFiles ?? [], diffLoc: parsed.diffLoc ?? 0, summary: \`vaccine-check \
+failed: \${f}\` };
                 }
               }
             }
@@ -200,10 +201,12 @@ workflow(
           verifyOutput: \`tithe verified clean (\${prepared.work.summary.slice(0, 200)})\`,
           judgeSummary: prepared.judge.reason, authorVendor: AUTHOR_VENDOR, judgeVendor: JUDGE_VENDOR, baseBranch: BASE_BRANCH,
         }, null, 2));
-        const args = ["ship-pr", prepared.work.worktreePath, "--repo", repo, "--run-id", run.id, "--meta", metaPath, "--kind", "tithe", "--label", "tithe", "--tokens", "12000", "--json"];
+        const args = ["ship-pr", prepared.work.worktreePath, "--repo", repo, "--run-id", run.id, "--meta", metaPath, "--kind", "tithe", "--label", "tithe", \
+"--tokens", "12000", "--json"];
         if (decision.value.choice === "open-draft-pr") args.push("--draft");
         const parsed = parseJsonStrict<typeof ShipPrOut.Type>(yield* runNodeCli(FAMILIAR_BIN, args), "ship-tithe-pr");
-        return { ok: Boolean(parsed.ok), prUrl: parsed.prUrl ?? null, branch: parsed.branch ?? null, commitSha: parsed.commitSha ?? null, error: parsed.error ?? null };
+        return { ok: Boolean(parsed.ok), prUrl: parsed.prUrl ?? null, branch: parsed.branch ?? null, commitSha: parsed.commitSha ?? null, error: \
+parsed.error ?? null };
       }),
     );
     if (!shipped.ok || !shipped.prUrl) return yield* stop(\`ship-tithe-pr failed: \${shipped.error ?? "unknown error"}\`);

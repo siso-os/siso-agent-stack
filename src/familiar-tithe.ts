@@ -4,6 +4,8 @@ import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync,
 import { dirname, join, resolve } from 'node:path'
 import type { FamiliarPolicy } from './familiar-policy.ts'
 import { scanForLeaks } from './leak.ts'
+import { asRecord, isRecord, parseJson, tryParseJson } from './parse-json.ts'
+import { must } from './must.ts'
 
 export const TRACES_REL = '.familiar/traces.jsonl'
 export const TITHE_LEDGER_REL = '.familiar/tithe-ledger.jsonl'
@@ -70,9 +72,12 @@ export function recordTraceStep(
     exitCode: input.exitCode,
     durationMs: Math.max(0, Math.round(Number.isFinite(input.durationMs ?? 0) ? (input.durationMs ?? 0) : 0)),
   }
-  appendJsonl(join(resolve(repoDir), TRACES_REL), row as unknown as Record<string, unknown>)
+  appendJsonl(join(resolve(repoDir), TRACES_REL), { ...row })
   return row
 }
+
+const isTraceStep = (v: unknown): v is TraceStep => isRecord(v) && typeof v['runId'] === 'string' && typeof v['ts'] === 'string'
+  && typeof v['step'] === 'string' && typeof v['tool'] === 'string' && typeof v['exitCode'] === 'number'
 
 /** Detect recurring successful tool topologies (>= minRuns) ready for downward compilation via trace-compile. */
 export function findCantripCandidates(repoDir: string, minRuns = 3): { signature: string; runs: number; steps: string[] }[] {
@@ -81,13 +86,12 @@ export function findCantripCandidates(repoDir: string, minRuns = 3): { signature
   const byRun = new Map<string, TraceStep[]>()
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     if (!line.trim()) continue
-    try {
-      const r = JSON.parse(line) as TraceStep
-      if (!r || typeof r !== 'object' || typeof r.runId !== 'string') continue
-      const list = byRun.get(r.runId) ?? []
-      list.push(r)
-      byRun.set(r.runId, list)
-    } catch { /* skip corrupt row in trace view */ }
+    // A corrupt row parses to undefined and stays out of the trace view.
+    const r = tryParseJson(line)
+    if (!isTraceStep(r)) continue
+    const list = byRun.get(r.runId) ?? []
+    list.push(r)
+    byRun.set(r.runId, list)
   }
   const sigCount = new Map<string, { runs: number; steps: string[] }>()
   for (const steps of byRun.values()) {
@@ -101,7 +105,7 @@ export function findCantripCandidates(repoDir: string, minRuns = 3): { signature
   return [...sigCount.entries()]
     .filter(([, v]) => v.runs >= minRuns)
     .map(([signature, v]) => ({ signature, runs: v.runs, steps: v.steps }))
-    .sort((a, b) => b.runs - a.runs || a.signature.localeCompare(b.signature))
+    .toSorted((a, b) => b.runs - a.runs || a.signature.localeCompare(b.signature))
 }
 
 export function recordCycleSpend(
@@ -118,7 +122,7 @@ export function recordCycleSpend(
     tokens: input.tokens,
     selfPrOpened: Boolean(input.selfPrOpened),
   }
-  appendJsonl(join(resolve(repoDir), TITHE_LEDGER_REL), entry as unknown as Record<string, unknown>)
+  appendJsonl(join(resolve(repoDir), TITHE_LEDGER_REL), { ...entry })
   return entry
 }
 
@@ -150,23 +154,24 @@ export function checkTitheBudget(
     if (lstatSync(ledgerFile).isSymbolicLink() || !lstatSync(ledgerFile).isFile()) return fail('CORRUPT_TITHE_LEDGER: ledger path is not a regular file')
     const lines = readFileSync(ledgerFile, 'utf8').split('\n')
     for (let i = 0; i < lines.length; i++) {
-      const rawLine = lines[i].trim()
+      const rawLine = must(lines[i]).trim()
       if (!rawLine) continue
       let parsed: unknown
-      try { parsed = JSON.parse(rawLine) } catch { return fail(`CORRUPT_TITHE_LEDGER: invalid JSON at line ${i + 1}`) }
+      try { parsed = parseJson(rawLine) } catch { return fail(`CORRUPT_TITHE_LEDGER: invalid JSON at line ${i + 1}`) }
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return fail(`CORRUPT_TITHE_LEDGER: non-object row at line ${i + 1}`)
-      const r = parsed as Record<string, unknown>
-      const tsMs = typeof r.ts === 'string' ? Date.parse(r.ts) : Number.NaN
-      if (typeof r.cycleId !== 'string' || !r.cycleId.trim() || (r.kind !== 'work' && r.kind !== 'tithe') ||
-          typeof r.tokens !== 'number' || !Number.isSafeInteger(r.tokens) || r.tokens < 0 ||
-          typeof r.selfPrOpened !== 'boolean' || !Number.isFinite(tsMs)) {
+      const r = asRecord(parsed)
+      const tsMs = typeof r['ts'] === 'string' ? Date.parse(r['ts']) : Number.NaN
+      if (typeof r['cycleId'] !== 'string' || !r['cycleId'].trim() || (r['kind'] !== 'work' && r['kind'] !== 'tithe') ||
+          typeof r['tokens'] !== 'number' || !Number.isSafeInteger(r['tokens']) || r['tokens'] < 0 ||
+          typeof r['selfPrOpened'] !== 'boolean' || !Number.isFinite(tsMs)) {
         return fail(`CORRUPT_TITHE_LEDGER: invalid field at line ${i + 1}`)
       }
       if (tsMs > nowMs + 300_000) return fail(`CORRUPT_TITHE_LEDGER: future timestamp at line ${i + 1}`)
-      const dedupeKey = `${r.kind}:${r.cycleId}`
+      const dedupeKey = `${r['kind']}:${r['cycleId']}`
       if (seenCycles.has(dedupeKey)) continue
       seenCycles.add(dedupeKey)
-      if (tsMs >= cutoff) validEntries.push({ ts: r.ts as string, cycleId: r.cycleId, kind: r.kind, tokens: r.tokens, selfPrOpened: r.selfPrOpened })
+      if (tsMs >= cutoff) validEntries.push({ ts: r['ts'] as string, cycleId: r['cycleId'], kind: r['kind'], tokens: r['tokens'],
+        selfPrOpened: r['selfPrOpened'] })
     }
   }
 
@@ -183,7 +188,8 @@ export function checkTitheBudget(
     return fail(`SELF_PR_CAP: ${selfPrsThisWeek} self-PR(s) opened in last 7d >= cap ${policy.tithe.maxSelfPrsPerWeek}`, stats)
   }
   if (trailingTitheTokens + requestTokens > allowedTitheTokens) {
-    return fail(`TITHE_EXHAUSTED: requested ${requestTokens} exceeds remaining ${remainingTitheTokens} (${effectivePct}% of ${trailingWorkTokens} trailing work tokens)`, stats)
+    return fail(`TITHE_EXHAUSTED: requested ${requestTokens} exceeds remaining ${remainingTitheTokens} (${effectivePct}% of ${trailingWorkTokens} ` +
+      `trailing work tokens)`, stats)
   }
   return { ok: true, reason: null, ...stats, maxSelfPrsPerWeek: policy.tithe.maxSelfPrsPerWeek }
 }

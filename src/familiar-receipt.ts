@@ -48,25 +48,25 @@ export function verifyEvalReceipt(
 ): { ok: boolean; errors: string[] } {
   const errors: string[] = []
   if (!isObj(raw)) return { ok: false, errors: ['receipt must be a JSON object'] }
-  if (raw.schema !== EVAL_RECEIPT_SCHEMA) errors.push(`schema must be "${EVAL_RECEIPT_SCHEMA}"`)
-  if (!nonEmpty(raw.planSha256) || !HEX64.test(raw.planSha256) || raw.planSha256 === ZERO64) errors.push('planSha256 must be non-zero 64-hex')
+  if (raw['schema'] !== EVAL_RECEIPT_SCHEMA) errors.push(`schema must be "${EVAL_RECEIPT_SCHEMA}"`)
+  if (!nonEmpty(raw['planSha256']) || !HEX64.test(raw['planSha256']) || raw['planSha256'] === ZERO64) errors.push('planSha256 must be non-zero 64-hex')
   const expectedSha = sha256Bytes(skillBytes)
-  if (!nonEmpty(raw.skillSha256) || !HEX64.test(raw.skillSha256) || raw.skillSha256 === ZERO64) {
+  if (!nonEmpty(raw['skillSha256']) || !HEX64.test(raw['skillSha256']) || raw['skillSha256'] === ZERO64) {
     errors.push('skillSha256 must be non-zero 64-hex')
-  } else if (raw.skillSha256 !== expectedSha) {
-    errors.push(`skillSha256 ${raw.skillSha256.slice(0, 12)} does not match file ${expectedSha.slice(0, 12)}`)
+  } else if (raw['skillSha256'] !== expectedSha) {
+    errors.push(`skillSha256 ${raw['skillSha256'].slice(0, 12)} does not match file ${expectedSha.slice(0, 12)}`)
   }
-  if (!nonEmpty(raw.authorVendor) || !nonEmpty(raw.judgeVendor)) {
+  if (!nonEmpty(raw['authorVendor']) || !nonEmpty(raw['judgeVendor'])) {
     errors.push('authorVendor and judgeVendor are required')
   } else {
-    const xv = assertCrossVendor(raw.authorVendor, raw.judgeVendor)
+    const xv = assertCrossVendor(raw['authorVendor'], raw['judgeVendor'])
     if (!xv.ok && xv.error) errors.push(xv.error)
   }
-  const k = raw.k
+  const k = raw['k']
   if (typeof k !== 'number' || !Number.isInteger(k) || k < 2) errors.push('k must be an integer >= 2')
 
-  const trials = Array.isArray(raw.trials) ? raw.trials : []
-  const verdicts = Array.isArray(raw.judgeVerdicts) ? raw.judgeVerdicts : []
+  const trials = Array.isArray(raw['trials']) ? raw['trials'] : []
+  const verdicts = Array.isArray(raw['judgeVerdicts']) ? raw['judgeVerdicts'] : []
   if (trials.length === 0) errors.push('trials array is required')
   if (verdicts.length === 0) errors.push('judgeVerdicts array is required')
 
@@ -74,23 +74,23 @@ export function verifyEvalReceipt(
   const treatment: EvalTrial[] = []
   const control: EvalTrial[] = []
   for (const t of trials) {
-    if (!isObj(t) || !nonEmpty(t.trialId) || (t.arm !== 'treatment' && t.arm !== 'control') || typeof t.passed !== 'boolean') {
+    if (!isObj(t) || !nonEmpty(t['trialId']) || (t['arm'] !== 'treatment' && t['arm'] !== 'control') || typeof t['passed'] !== 'boolean') {
       errors.push('invalid trial row')
       continue
     }
-    const cp = t.checksPassed
-    const ct = t.checksTotal
+    const cp = t['checksPassed']
+    const ct = t['checksTotal']
     if (!Number.isInteger(cp) || !Number.isInteger(ct) || (ct as number) <= 0 || (cp as number) < 0 || (cp as number) > (ct as number)) {
-      errors.push(`trial ${t.trialId} requires checksTotal > 0 and 0 <= checksPassed <= checksTotal`)
+      errors.push(`trial ${t['trialId']} requires checksTotal > 0 and 0 <= checksPassed <= checksTotal`)
       continue
     }
-    if (t.passed !== (cp === ct)) {
-      errors.push(`trial ${t.trialId} passed=${String(t.passed)} contradicts checksPassed=${String(cp)}/${String(ct)}`)
+    if (t['passed'] !== (cp === ct)) {
+      errors.push(`trial ${t['trialId']} passed=${String(t['passed'])} contradicts checksPassed=${String(cp)}/${String(ct)}`)
       continue
     }
-    if (seenTrials.has(t.trialId)) errors.push(`duplicate trialId ${t.trialId}`)
-    seenTrials.add(t.trialId)
-    const row = t as unknown as EvalTrial
+    if (seenTrials.has(t['trialId'])) errors.push(`duplicate trialId ${t['trialId']}`)
+    seenTrials.add(t['trialId'])
+    const row: EvalTrial = { trialId: t['trialId'], arm: t['arm'], passed: t['passed'], checksPassed: Number(cp), checksTotal: Number(ct) }
     if (row.arm === 'treatment') treatment.push(row)
     else control.push(row)
   }
@@ -100,16 +100,16 @@ export function verifyEvalReceipt(
   const seenVerdicts = new Set<string>()
   let treatmentWins = 0
   for (const v of verdicts) {
-    if (!isObj(v) || !nonEmpty(v.trialId) || typeof v.rubricPassed !== 'boolean' || !['treatment', 'control', 'tie'].includes(String(v.winner))) {
+    if (!isObj(v) || !nonEmpty(v['trialId']) || typeof v['rubricPassed'] !== 'boolean' || !['treatment', 'control', 'tie'].includes(String(v['winner']))) {
       errors.push('invalid judgeVerdict row')
       continue
     }
-    if (!seenTrials.has(v.trialId)) errors.push(`verdict references unknown trialId ${v.trialId}`)
-    if (seenVerdicts.has(v.trialId)) errors.push(`duplicate verdict for trialId ${v.trialId}`)
-    seenVerdicts.add(v.trialId)
-    if (!v.rubricPassed) errors.push(`judge rubric failed on ${v.trialId}`)
-    if (v.winner === 'control') errors.push(`treatment lost to control on ${v.trialId}`)
-    if (v.winner === 'treatment') treatmentWins += 1
+    if (!seenTrials.has(v['trialId'])) errors.push(`verdict references unknown trialId ${v['trialId']}`)
+    if (seenVerdicts.has(v['trialId'])) errors.push(`duplicate verdict for trialId ${v['trialId']}`)
+    seenVerdicts.add(v['trialId'])
+    if (!v['rubricPassed']) errors.push(`judge rubric failed on ${v['trialId']}`)
+    if (v['winner'] === 'control') errors.push(`treatment lost to control on ${v['trialId']}`)
+    if (v['winner'] === 'treatment') treatmentWins += 1
   }
   for (const t of treatment) {
     if (!seenVerdicts.has(t.trialId)) errors.push(`missing judge verdict for treatment trial ${t.trialId}`)
@@ -118,21 +118,22 @@ export function verifyEvalReceipt(
   if (treatment.length > 0) {
     const recomputedRate = treatment.filter((t) => t.passed).length / treatment.length
     const recomputedPassK = treatment.every((t) => t.passed)
-    if (typeof raw.passRate !== 'number' || !Number.isFinite(raw.passRate) || Math.abs(raw.passRate - recomputedRate) > 1e-6) {
-      errors.push(`passRate mismatch: claimed ${String(raw.passRate)}, recomputed ${recomputedRate}`)
+    if (typeof raw['passRate'] !== 'number' || !Number.isFinite(raw['passRate']) || Math.abs(raw['passRate'] - recomputedRate) > 1e-6) {
+      errors.push(`passRate mismatch: claimed ${String(raw['passRate'])}, recomputed ${recomputedRate}`)
     }
-    if (raw.passK !== recomputedPassK) errors.push(`passK mismatch: claimed ${String(raw.passK)}, recomputed ${recomputedPassK}`)
+    if (raw['passK'] !== recomputedPassK) errors.push(`passK mismatch: claimed ${String(raw['passK'])}, recomputed ${recomputedPassK}`)
     if (!recomputedPassK) errors.push('passK is false: treatment did not pass all k trials')
     const ctrlRate = control.length > 0 ? control.filter((c) => c.passed).length / control.length : 0
     if (recomputedRate < ctrlRate) errors.push(`treatment passRate (${recomputedRate}) trailed control (${ctrlRate})`)
     if (recomputedRate === ctrlRate && treatmentWins === 0) errors.push('ZERO_LIFT: treatment tied control passRate with zero judge treatment wins')
-    if (raw.bestOfNPassRate !== undefined) {
-      if (typeof raw.bestOfNPassRate !== 'number' || !Number.isFinite(raw.bestOfNPassRate) || raw.bestOfNPassRate < 0 || raw.bestOfNPassRate > 1) {
+    if (raw['bestOfNPassRate'] !== undefined) {
+      if (typeof raw['bestOfNPassRate'] !== 'number' || !Number.isFinite(raw['bestOfNPassRate']) || raw['bestOfNPassRate'] < 0 || raw['bestOfNPassRate'] > 1) {
         errors.push('bestOfNPassRate must be a finite number in [0, 1]')
-      } else if (recomputedRate < raw.bestOfNPassRate) {
-        errors.push(`token-fair hurdle failed: treatment (${recomputedRate}) trailed best-of-N baseline (${raw.bestOfNPassRate})`)
-      } else if (recomputedRate === raw.bestOfNPassRate && !(typeof raw.tokenDeltaPct === 'number' && Number.isFinite(raw.tokenDeltaPct) && raw.tokenDeltaPct < 0)) {
-        errors.push(`token-fair hurdle failed: treatment tied best-of-N (${raw.bestOfNPassRate}) without negative tokenDeltaPct`)
+      } else if (recomputedRate < raw['bestOfNPassRate']) {
+        errors.push(`token-fair hurdle failed: treatment (${recomputedRate}) trailed best-of-N baseline (${raw['bestOfNPassRate']})`)
+      } else if (recomputedRate === raw['bestOfNPassRate']
+        && !(typeof raw['tokenDeltaPct'] === 'number' && Number.isFinite(raw['tokenDeltaPct']) && raw['tokenDeltaPct'] < 0)) {
+        errors.push(`token-fair hurdle failed: treatment tied best-of-N (${raw['bestOfNPassRate']}) without negative tokenDeltaPct`)
       }
     } else if (opts.requireBestOfN) {
       errors.push('bestOfNPassRate is required to justify additive context edits')
@@ -155,7 +156,8 @@ export function verifySkillDelta(opts: {
       violations.push({
         code: 'CONTEXT_BLOAT_UNRECEIPTED',
         path: opts.relPath,
-        detail: `additive context edit (${opts.beforeBytes}B -> ${afterBytes}B) requires a cross-vendor siso.eval-receipt/1 or subtractive compression (after <= before)`,
+        detail: `additive context edit (${opts
+          .beforeBytes}B -> ${afterBytes}B) requires a cross-vendor siso.eval-receipt/1 or subtractive compression (after <= before)`,
       })
     } else {
       const check = verifyEvalReceipt(opts.evalReceipt, Buffer.from(opts.afterContent, 'utf8'), { requireBestOfN: true })

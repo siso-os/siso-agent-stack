@@ -38,7 +38,7 @@ for (const mode of modes) {
           assert.equal(stat(dest), undefined)
           assert.equal(readFileSync(join(dirname(dest), 'notes.md'), 'utf8'), 'mine')
           assert.equal(readFileSync(join(target, 'skills/mine/SKILL.md'), 'utf8'), 'unmanaged')
-          assert.deepEqual(result.files.map(f => f.path).sort(), sourceFiles(root).map(f => f.rel).sort())
+          assert.deepEqual(result.files.map(f => f.path).toSorted(), sourceFiles(root).map(f => f.rel).toSorted())
           assert.deepEqual(readReceipt(target), result)
           for (const f of sourceFiles(root)) {
             const out = join(target, f.rel)

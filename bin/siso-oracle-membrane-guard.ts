@@ -35,7 +35,8 @@ function runBuiltinSelfTest(): number {
     writeFileSync(join(dir, '.env'), 'SECRET=1\n')
     const dirty = runOracleMembraneGuard({ repoDir: dir, mutableGlobs: ['src/**'], immutableGlobs: ['test/**'] })
     const ok = clean.ok && !dirty.ok && !dirty.oracleHashIntact && dirty.secretHits.length >= 1
-    process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok, exitCode: ok ? 0 : 1, cleanOk: clean.ok, plantedTamperCaught: !dirty.oracleHashIntact, plantedSecretCaught: dirty.secretHits.length >= 1, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok, exitCode: ok ? 0 : 1, cleanOk: clean.ok, plantedTamperCaught: !dirty
+      .oracleHashIntact, plantedSecretCaught: dirty.secretHits.length >= 1, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0 })}\n`)
     return ok ? 0 : 1
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }

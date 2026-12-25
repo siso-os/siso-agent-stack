@@ -14,6 +14,7 @@ import {
   type KitStep, type RunMode, type StackStep,
 } from './adopt-agents.ts'
 import { applyKit, inspectKit } from './adopt-kit.ts'
+import { asRecord, parseJson, stringOr } from './parse-json.ts'
 
 export {
   ADOPT_SCHEMA, DEFAULT_INSTALL_DIR, KIT_ROLES, normalizeInstallDir, normalizeProjectName,
@@ -34,7 +35,7 @@ const summarizeChanges = (actions: Action[]): StackStep['changes'] =>
   actions.filter((a) => a.kind !== 'unchanged').map((a) => ({ kind: a.kind, path: a.rel, ...(a.why ? { why: a.why } : {}) }))
 
 const readPackageVersion = (root: string): string =>
-  (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string }).version ?? '0.0.0'
+  stringOr(asRecord(parseJson(readFileSync(join(root, 'package.json'), 'utf8')))['version'], '0.0.0')
 
 function buildResult(
   mode: RunMode, target: string, installDir: string, installMode: Mode,
@@ -129,20 +130,25 @@ export function runAdopt(opts: AdoptOptions): AdoptResult {
       stackStep = { status: counts.blocked > 0 ? 'blocked' : 'conflict', installDir, installMode, receipt: receiptFile, counts, changes }
     } else if (mode === 'check') {
       if (!receiptFile) issues.push({ step: 'stack', kind: 'missing', path: installDir, message: `missing install receipt in ${installDir}` })
-      else if (!receiptMatches) issues.push({ step: 'stack', kind: 'drift', path: `${installDir}/${receiptFile}`, message: 'install receipt does not match current stack inventory' })
-      for (const c of changes) issues.push({ step: 'stack', kind: c.kind === 'create' ? 'missing' : 'drift', path: `${installDir}/${c.path}`, message: c.why ?? c.kind })
+      else if (!receiptMatches) issues.push({ step: 'stack', kind: 'drift', path: `${installDir}/${receiptFile}`,
+        message: 'install receipt does not match current stack inventory' })
+      for (const c of changes) issues.push({ step: 'stack', kind: c.kind === 'create' ? 'missing' : 'drift', path: `${installDir}/${c.path}`,
+        message: c.why ?? c.kind })
       if (existsSync(join(portableDir, 'AGENTS.stack.md'))) {
         const installedReport = runCheck(portableDir, { creatorHashes: opts.creatorHashes ?? [] })
         const installedExit = exitFor(installedReport)
         if (installedExit !== 0) {
           if (installedExit === 2) leakFound = true
-          for (const i of installedReport.issues) issues.push({ step: 'stack', kind: i.leak ? 'leak' : 'drift', path: `${installDir}/${i.where}`, message: i.msg })
+          for (const i of installedReport.issues) issues
+            .push({ step: 'stack', kind: i.leak ? 'leak' : 'drift', path: `${installDir}/${i.where}`, message: i.msg })
         }
       }
-      const status: StackStep['status'] = issues.every((i) => i.step !== 'stack') ? 'unchanged' : !receiptFile && counts.create === actions.length ? 'missing' : 'drift'
+      const status: StackStep['status'] = issues.every((i) => i.step !== 'stack') ? 'unchanged' : !receiptFile && counts.create === actions.length ? 'missing'
+        : 'drift'
       stackStep = { status, installDir, installMode, receipt: receiptFile, counts, changes }
     } else {
-      stackStep = { status: changes.length === 0 && receiptMatches ? 'unchanged' : receiptFile ? 'update' : 'create', installDir, installMode, receipt: receiptFile, counts, changes }
+      stackStep = { status: changes.length === 0 && receiptMatches ? 'unchanged' : receiptFile ? 'update' : 'create', installDir, installMode,
+        receipt: receiptFile, counts, changes }
     }
   }
 
@@ -159,7 +165,8 @@ export function runAdopt(opts: AdoptOptions): AdoptResult {
   }
 
   apply(portableDir, installMode, stackVersion, actions)
-  stackStep = { ...stackStep, status: stackStep.status === 'unchanged' ? 'unchanged' : stackStep.status === 'create' ? 'created' : 'updated', receipt: receiptName(portableDir) }
+  stackStep = { ...stackStep, status: stackStep.status === 'unchanged' ? 'unchanged' : stackStep.status === 'create' ? 'created' : 'updated',
+    receipt: receiptName(portableDir) }
   let agentsStep = agentsPlan.step
   if (agentsPlan.writeContent !== undefined) {
     mkdirSync(target, { recursive: true })
