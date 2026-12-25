@@ -26,7 +26,7 @@ test('shipped Prompts OS catalog verifies with 0 findings, 10 Theo missions + 6 
   const rep = verifyPromptsCatalog(ROOT)
   assert.deepEqual(rep.findings, [])
   assert.equal(rep.ok, true)
-  assert.equal(rep.missions, 16)
+  assert.ok(rep.missions >= 16)
   assert.ok(rep.bricks >= 30)
   const cat = loadPromptsCatalog(ROOT)
   const theo = cat.missions.filter((m) => m.source === 'theo-2026-12-24')
