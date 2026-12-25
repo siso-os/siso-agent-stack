@@ -97,6 +97,26 @@
         "token-tax"
       ],
       "source": "siso-how"
+    },
+    {
+      "id": "gate-token-budget-awareness",
+      "role": "gate",
+      "title": "Explicit Token & Turn Budget Pacing",
+      "domains": [
+        "evals",
+        "perf",
+        "cost",
+        "dx"
+      ],
+      "summary": "Surface remaining token and turn budgets at each step (e.g. 'Tokens remaining: X') so agents switch from broad exploration to targeted edits before compaction.",
+      "instruction": "Track remaining token and tool-call budget explicitly at each step (for example 'Tokens remaining: X'). Avoid dumping large raw logs inline, switch from discovery to targeted edits before 40% budget is spent, and emit a compact checkpoint before compaction.",
+      "tags": [
+        "token-budget",
+        "context-pacing",
+        "anti-compaction",
+        "harness"
+      ],
+      "source": "harris-p10"
     }
   ]
 }
