@@ -6,12 +6,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runAtomicWrite, type AtomicFormat } from '../src/atomic-write.ts'
-import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-core.ts'
+import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-abi.ts'
 
 const SCHEMA = {
   schema: CAST_ABI_SCHEMA, abi: CAST_ABI_SCHEMA, id: 'siso-atomic-write',
   title: 'Atomic Dataset Writer With Format and Row-Floor Guards',
-  description: 'Captures producer output, validates JSON/JSONL/text and min-rows/min-bytes floors, and fsync+renames atomically without corrupting existing targets on failure.',
+  description: 'Captures producer output, validates JSON/JSONL/text and min-rows/min-bytes floors, and fsync+renames atomically without corrupting existing ' +
+    'targets on failure.',
   tier: 'T0-cantrip', tokens: 0, costUsd: 0,
   exitCodes: { '0': 'written-or-dry-run-ok', '1': 'producer-or-validation-fail-target-untouched', '2': 'usage-error' },
   inputs: {
@@ -35,7 +36,9 @@ function runSelfTest(): number {
     const untouchedAfterFloor = readFileSync(target, 'utf8') === '{"seed":1}\n{"seed":2}\n'
     const happy = runAtomicWrite({ target, format: 'jsonl', minRows: 3, cmd: ['node', '-e', 'console.log("{\\"a\\":1}\\n{\\"a\\":2}\\n{\\"a\\":3}")'] })
     const ok = !badJson.ok && untouchedAfterCorrupt && !lowRows.ok && untouchedAfterFloor && happy.ok && happy.written && happy.rows === 3
-    process.stdout.write(`${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? 0 : 1, corruptRejected: !badJson.ok, floorRejected: !lowRows.ok, targetPreserved: untouchedAfterCorrupt && untouchedAfterFloor, happyWritten: happy.written, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? 0 : 1, corruptRejected: !badJson.ok, floorRejected: !lowRows.ok,
+      targetPreserved: untouchedAfterCorrupt && untouchedAfterFloor, happyWritten: happy.written, wallMs: Number((performance.now() - t0).toFixed(3)),
+        tokens: 0, costUsd: 0 })}\n`)
     return ok ? EXIT_OK : EXIT_FAIL
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -50,7 +53,7 @@ export function main(argv: readonly string[]): number {
   const cmd = sep >= 0 ? argv.slice(sep + 1) : []
   let target = '', format: AtomicFormat = 'text', minRows = 0, minBytes = 0, dryRun = false
   for (let i = 0; i < flagArgs.length; i++) {
-    const a = flagArgs[i]!
+    const a = flagArgs[i] ?? ''
     if (a === '--target') target = flagArgs[++i] ?? ''
     else if (a.startsWith('--target=')) target = a.slice(9)
     else if (a === '--format') format = (flagArgs[++i] ?? 'text') as AtomicFormat

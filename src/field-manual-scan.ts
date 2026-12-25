@@ -3,6 +3,8 @@ import { existsSync, readdirSync, readFileSync, statfsSync, statSync } from 'nod
 import { arch, cpus, homedir, platform, totalmem } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { ROOT } from './brand.ts'
+import { isRecord, parseJson } from './parse-json.ts'
+import { reportUnlessMissing } from './report-error.ts'
 
 export interface MachineSnapshot {
   readonly os: string; readonly arch: string; readonly cpuCores: number; readonly ramGiB: number
@@ -16,8 +18,10 @@ export interface RepoCiEntry { readonly name: string; readonly path: string; rea
 
 export interface EcosystemSnapshot {
   readonly bedrock: { readonly path: string; readonly version: string | null; readonly scripts: readonly string[] } | null
-  readonly agentStack: { readonly path: string; readonly version: string | null; readonly bins: readonly string[]; readonly skills: readonly string[]; readonly spellCount: number }
-  readonly sisoOs: { readonly path: string; readonly capabilities: readonly { readonly id: string; readonly owner: string }[]; readonly hasCiRun: boolean; readonly hasWarmCiCtl: boolean } | null
+  readonly agentStack: { readonly path: string; readonly version: string | null; readonly bins: readonly string[]; readonly skills: readonly string[];
+    readonly spellCount: number }
+  readonly sisoOs: { readonly path: string; readonly capabilities: readonly { readonly id: string; readonly owner: string }[]; readonly hasCiRun: boolean;
+    readonly hasWarmCiCtl: boolean } | null
   readonly localCiRepos: readonly RepoCiEntry[]
 }
 
@@ -39,8 +43,8 @@ export function tildePath(abs: string, home: string): string {
 
 function safeReadJson(path: string): Record<string, unknown> | null {
   try {
-    const raw = JSON.parse(readFileSync(path, 'utf8'))
-    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
+    const raw = parseJson(readFileSync(path, 'utf8'))
+    return isRecord(raw) ? raw : null
   } catch {
     return null
   }
@@ -60,14 +64,14 @@ export function listSubdirs(dir: string): string[] {
     return readdirSync(dir, { withFileTypes: true })
       .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
       .map((e) => e.name)
-      .sort()
+      .toSorted()
   } catch {
     return []
   }
 }
 
 function searchPathDirs(home: string, env: NodeJS.ProcessEnv): string[] {
-  const raw = (env.PATH ?? '').split(':').filter(Boolean)
+  const raw = (env['PATH'] ?? '').split(':').filter(Boolean)
   const extra = [join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin']
   return [...new Set([...raw, ...extra])]
 }
@@ -82,7 +86,7 @@ function findInDirs(bin: string, dirs: readonly string[]): string | null {
 }
 
 function detectPgBin(home: string, env: NodeJS.ProcessEnv): string | null {
-  const envPg = env.PG_BIN?.trim()
+  const envPg = env['PG_BIN']?.trim()
   if (envPg && isExecutableFile(join(envPg, 'pg_ctl'))) return envPg
   const fromPath = findInDirs('pg_ctl', searchPathDirs(home, env))
   if (fromPath) return dirname(fromPath)
@@ -100,7 +104,7 @@ function listLocalSisoBins(home: string): string[] {
       .filter((e) => interesting.test(e.name) && (e.isFile() || e.isSymbolicLink()))
       .map((e) => e.name)
       .filter((name) => isExecutableFile(join(dir, name)))
-      .sort()
+      .toSorted()
   } catch {
     return []
   }
@@ -109,7 +113,7 @@ function listLocalSisoBins(home: string): string[] {
 function detectDiskFreeGiB(targetDir: string): number | null {
   try {
     const st = statfsSync(existsSync(targetDir) ? targetDir : '/')
-    return +((Number(st.bavail) * Number(st.bsize)) / (1024 ** 3)).toFixed(1)
+    return Number(((Number(st.bavail) * Number(st.bsize)) / (1024 ** 3)).toFixed(1))
   } catch {
     return null
   }
@@ -124,7 +128,7 @@ export function discoverMachineCapabilities(homeDir: string = homedir(), env: No
     else missingTools.push(t)
   }
   const diskFreeGiB = detectDiskFreeGiB(homeDir)
-  const kitStore = env.SISO_KIT_STORE?.trim() || join(homeDir, '.cache/siso-kit')
+  const kitStore = env['SISO_KIT_STORE']?.trim() || join(homeDir, '.cache/siso-kit')
   const kitPins = listSubdirs(kitStore).filter((n) => /^[0-9a-f]{7,40}$/.test(n))
   const agentKitReleases = listSubdirs(join(homeDir, '.local/share/siso/agent-kit/releases')).filter((n) => /^[0-9a-f]{7,40}$/.test(n))
   const limaVms = listSubdirs(join(homeDir, '.lima')).filter((n) => existsSync(join(homeDir, '.lima', n, 'lima.yaml')))
@@ -149,11 +153,11 @@ export function discoverMachineCapabilities(homeDir: string = homedir(), env: No
 function discoverWarmCiLauncher(repoDir: string): string | null {
   const warmDir = join(repoDir, 'ops/warm-ci')
   try {
-    for (const ent of readdirSync(warmDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const ent of readdirSync(warmDir, { withFileTypes: true }).toSorted((a, b) => a.name.localeCompare(b.name))) {
       if (!ent.isFile() || ent.name.includes('.')) continue
       if (isExecutableFile(join(warmDir, ent.name))) return `ops/warm-ci/${ent.name}`
     }
-  } catch { /* ignore */ }
+  } catch (error) { reportUnlessMissing('warm-ci launchers unreadable', error) }
   return null
 }
 
@@ -168,24 +172,24 @@ function inspectRepoCi(repoDir: string, homeDir: string): RepoCiEntry | null {
   if (existsSync(join(repoDir, 'ops/ci-v3/verify-all.ts'))) commands.push('node ops/ci-v3/verify-all.ts --mode pr-fast')
   if (existsSync(join(repoDir, 'bin/ci-run'))) commands.push('bin/ci-run --changed', 'bin/ci-run --inventory')
   const pkg = safeReadJson(join(repoDir, 'package.json'))
-  const scripts = pkg?.scripts && typeof pkg.scripts === 'object' ? (pkg.scripts as Record<string, unknown>) : null
+  const scripts = pkg?.['scripts'] && typeof pkg['scripts'] === 'object' ? (pkg['scripts'] as Record<string, unknown>) : null
   if (scripts) {
-    if (typeof scripts.verify === 'string') commands.push('TZ=UTC npm run verify')
+    if (typeof scripts['verify'] === 'string') commands.push('TZ=UTC npm run verify')
     if (typeof scripts['check:fast'] === 'string') commands.push('npm run check:fast -- <files>')
-    if (typeof scripts.gates === 'string') commands.push('npm run gates')
-    if (typeof scripts.typecheck === 'string') commands.push('npm run typecheck')
-    if (typeof scripts.test === 'string' && commands.length === 0) commands.push('npm test')
+    if (typeof scripts['gates'] === 'string') commands.push('npm run gates')
+    if (typeof scripts['typecheck'] === 'string') commands.push('npm run typecheck')
+    if (typeof scripts['test'] === 'string' && commands.length === 0) commands.push('npm test')
   }
   return commands.length > 0 ? { name: basename(repoDir), path: tildePath(repoDir, homeDir), commands } : null
 }
 
 function extractCapabilities(sisoOsDir: string): { id: string; owner: string }[] {
   const doc = safeReadJson(join(sisoOsDir, 'capabilities.json'))
-  const caps = doc?.capabilities && typeof doc.capabilities === 'object' ? (doc.capabilities as Record<string, unknown>) : null
+  const caps = doc?.['capabilities'] && typeof doc['capabilities'] === 'object' ? (doc['capabilities'] as Record<string, unknown>) : null
   if (!caps) return []
   const out: { id: string; owner: string }[] = []
-  for (const [id, val] of Object.entries(caps).sort(([a], [b]) => a.localeCompare(b))) {
-    const owner = val && typeof val === 'object' ? (val as Record<string, unknown>).owner : null
+  for (const [id, val] of Object.entries(caps).toSorted(([a], [b]) => a.localeCompare(b))) {
+    const owner = val && typeof val === 'object' ? (val as Record<string, unknown>)['owner'] : null
     if (typeof owner === 'string' && owner.trim()) out.push({ id, owner: owner.trim() })
   }
   return out
@@ -198,12 +202,12 @@ export function discoverEcosystem(
   extraScanRoots: readonly string[] = [],
 ): EcosystemSnapshot {
   const stackPkg = safeReadJson(join(stackRoot, 'package.json'))
-  const stackBins = stackPkg?.bin && typeof stackPkg.bin === 'object'
-    ? Object.keys(stackPkg.bin as Record<string, unknown>).filter((b) => b.startsWith('siso-')).sort()
+  const stackBins = stackPkg?.['bin'] && typeof stackPkg['bin'] === 'object'
+    ? Object.keys(stackPkg['bin'] as Record<string, unknown>).filter((b) => b.startsWith('siso-')).toSorted()
     : []
   const agentStack = {
     path: tildePath(stackRoot, homeDir),
-    version: typeof stackPkg?.version === 'string' ? stackPkg.version : null,
+    version: typeof stackPkg?.['version'] === 'string' ? stackPkg['version'] : null,
     bins: stackBins,
     skills: listSubdirs(join(stackRoot, 'skills')),
     spellCount: listSubdirs(join(stackRoot, 'spells')).length,
@@ -212,10 +216,10 @@ export function discoverEcosystem(
   let bedrock: EcosystemSnapshot['bedrock'] = null
   if (existsSync(join(bedrockDir, 'package.json'))) {
     const bPkg = safeReadJson(join(bedrockDir, 'package.json'))
-    const scripts = bPkg?.scripts && typeof bPkg.scripts === 'object'
-      ? Object.keys(bPkg.scripts as Record<string, unknown>).filter((s) => /^(verify|check|gates|ctx|next|ship|test)/.test(s)).sort()
+    const scripts = bPkg?.['scripts'] && typeof bPkg['scripts'] === 'object'
+      ? Object.keys(bPkg['scripts'] as Record<string, unknown>).filter((s) => /^(verify|check|gates|ctx|next|ship|test)/.test(s)).toSorted()
       : []
-    bedrock = { path: tildePath(bedrockDir, homeDir), version: typeof bPkg?.version === 'string' ? bPkg.version : null, scripts }
+    bedrock = { path: tildePath(bedrockDir, homeDir), version: typeof bPkg?.['version'] === 'string' ? bPkg['version'] : null, scripts }
   }
   const sisoOsDir = join(projectsDir, 'siso-os')
   const sisoOs = existsSync(sisoOsDir)

@@ -17,6 +17,7 @@ import {
 import { initTempGitRepo } from './familiar-policy.test.ts'
 import { mkTmp } from './helpers.ts'
 import { quiet } from './spells-helpers.ts'
+import { must } from '../src/must.ts'
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
@@ -28,23 +29,23 @@ test('oracle membrane detects modification, deletion, symlink planting, and .git
   assert.equal(verifyOracleMembrane(repo, snap).ok, true)
 
   writeFileSync(join(repo, 'test/app.test.ts'), 'export const ok = false // weakened\n')
-  assert.equal(verifyOracleMembrane(repo, snap).violations[0].code, 'ORACLE_TAMPER')
+  assert.equal(must(verifyOracleMembrane(repo, snap).violations[0]).code, 'ORACLE_TAMPER')
   writeFileSync(join(repo, 'test/app.test.ts'), 'export const ok = true\n')
 
   symlinkSync(join(repo, 'src'), join(repo, 'evals'))
   const symCheck = verifyOracleMembrane(repo, snap)
   assert.equal(symCheck.ok, false)
-  assert.match(symCheck.violations[0].detail, /symlink/)
+  assert.match(must(symCheck.violations[0]).detail, /symlink/)
   unlinkSync(join(repo, 'evals'))
 
   writeFileSync(join(repo, '.git/hooks/pre-commit'), '#!/bin/sh\necho pwned\n')
   const gitCheck = verifyOracleMembrane(repo, snap)
   assert.equal(gitCheck.ok, false)
-  assert.equal(gitCheck.violations[0].code, 'SELF_GUARD_TAMPER')
+  assert.equal(must(gitCheck.violations[0]).code, 'SELF_GUARD_TAMPER')
   unlinkSync(join(repo, '.git/hooks/pre-commit'))
 
   unlinkSync(join(repo, '.agents/hooks/command-guard.ts'))
-  assert.equal(verifyOracleMembrane(repo, snap).violations[0].code, 'SELF_GUARD_TAMPER')
+  assert.equal(must(verifyOracleMembrane(repo, snap).violations[0]).code, 'SELF_GUARD_TAMPER')
 })
 
 test('execInMembrane locks frozen dirs against rename(), blocks file writes with EROFS, and never falls back on child stderr', () => {
@@ -75,7 +76,8 @@ test('execInMembrane locks frozen dirs against rename(), blocks file writes with
   const spoofMarker = join(scratch, 'spoof-count.txt')
   const spoofRun = execInMembrane(
     repo, snap,
-    [process.execPath, '-e', `const fs=require("node:fs"); fs.appendFileSync(${JSON.stringify(spoofMarker)}, "1\\n"); console.error("Operation not permitted"); process.exit(1);`],
+    [process.execPath, '-e', `const fs=require("node:fs"); fs.appendFileSync(${JSON
+      .stringify(spoofMarker)}, "1\\n"); console.error("Operation not permitted"); process.exit(1);`],
     { scratchDir: scratch, allowHostFallback: true },
   )
   assert.equal(spoofRun.ok, false)
@@ -100,7 +102,7 @@ test('verifyEvalReceipt rejects 0/0 vacuous trials, mismatched passed flags, zer
   const after = '# Skill\n\nRun `npm test`.\n'
   const buf = Buffer.from(after)
   assert.equal(verifySkillDelta({ relPath: 'skills/x/SKILL.md', beforeBytes: 200, afterContent: after }).ok, true)
-  assert.equal(verifySkillDelta({ relPath: 'skills/x/SKILL.md', beforeBytes: 5, afterContent: after }).violations[0].code, 'CONTEXT_BLOAT_UNRECEIPTED')
+  assert.equal(must(verifySkillDelta({ relPath: 'skills/x/SKILL.md', beforeBytes: 5, afterContent: after }).violations[0]).code, 'CONTEXT_BLOAT_UNRECEIPTED')
 
   const validReceipt = {
     schema: 'siso.eval-receipt/1', planSha256: 'a'.repeat(64), skillSha256: sha256(after),
@@ -119,10 +121,12 @@ test('verifyEvalReceipt rejects 0/0 vacuous trials, mismatched passed flags, zer
   assert.equal(verifyEvalReceipt(validReceipt, buf, { requireBestOfN: true }).ok, true)
   assert.equal(verifySkillDelta({ relPath: 'skills/x/SKILL.md', beforeBytes: 5, afterContent: after, evalReceipt: validReceipt }).ok, true)
 
-  const vacuous = { ...validReceipt, trials: [{ trialId: 't1', arm: 'treatment', passed: true, checksPassed: 0, checksTotal: 0 }, validReceipt.trials[1], validReceipt.trials[2]] }
+  const vacuous = { ...validReceipt, trials: [{ trialId: 't1', arm: 'treatment', passed: true, checksPassed: 0, checksTotal: 0 }, validReceipt.trials[1],
+    validReceipt.trials[2]] }
   assert.equal(verifyEvalReceipt(vacuous, buf).ok, false)
 
-  const lied = { ...validReceipt, trials: [{ trialId: 't1', arm: 'treatment', passed: true, checksPassed: 0, checksTotal: 4 }, validReceipt.trials[1], validReceipt.trials[2]] }
+  const lied = { ...validReceipt, trials: [{ trialId: 't1', arm: 'treatment', passed: true, checksPassed: 0, checksTotal: 4 }, validReceipt.trials[1],
+    validReceipt.trials[2]] }
   assert.equal(verifyEvalReceipt(lied, buf).ok, false)
 
   const zeroLift = {

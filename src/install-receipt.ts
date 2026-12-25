@@ -2,6 +2,8 @@
 import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { NAME_RE } from './skills.ts'
+import { isRecord, parseJson } from './parse-json.ts'
+import { must } from './must.ts'
 
 export const RECEIPT = 'siso-install-receipt.json'
 const LEGACY_RECEIPT = 'cyto-install-receipt.json'
@@ -25,7 +27,18 @@ export type Receipt = { schema: 1; tool: 'siso-agent-stack'; version: string; mo
 export function installPath(path: string): boolean {
   if (path === 'AGENTS.stack.md') return true
   const parts = path.split('/')
-  return parts.length === 3 && (parts[0] === 'skills' || parts[0] === 'packets') && NAME_RE.test(parts[1]) && parts[2] === 'SKILL.md'
+  return parts.length === 3 && (parts[0] === 'skills' || parts[0] === 'packets') && NAME_RE.test(must(parts[1])) && parts[2] === 'SKILL.md'
+}
+
+const isReceiptFile = (f: unknown): f is Receipt['files'][number] =>
+  isRecord(f) && typeof f['path'] === 'string' && installPath(f['path']) && typeof f['sha256'] === 'string' && /^[a-f0-9]{64}$/.test(f['sha256'])
+
+/** A receipt this tool wrote: known schema, only installable paths, each listed once. */
+function isReceipt(r: unknown): r is Receipt {
+  if (!isRecord(r) || r['schema'] !== 1 || r['tool'] !== 'siso-agent-stack' || typeof r['version'] !== 'string') return false
+  if (r['mode'] !== 'copy' && r['mode'] !== 'symlink') return false
+  const files = r['files']
+  return Array.isArray(files) && files.every(isReceiptFile) && new Set(files.map((f) => f.path)).size === files.length
 }
 
 export function inventory(target: string): { name: string; receipt: Receipt | null; text?: string } {
@@ -34,16 +47,9 @@ export function inventory(target: string): { name: string; receipt: Receipt | nu
   if (!lstat(file)) return { name, receipt: null }
   const fail = new Error(`Cannot recognize ${name}. Keep the original and check the install directory.`)
   const text = readFileSync(file, 'utf8')
-  let r: Receipt
-  try { r = JSON.parse(text) } catch { throw fail }
-  if (r?.schema !== 1 || r.tool !== 'siso-agent-stack' || typeof r.version !== 'string' ||
-      !['copy', 'symlink'].includes(r.mode) || !Array.isArray(r.files)) throw fail
-  const seen = new Set<string>()
-  for (const f of r.files) {
-    if (typeof f?.path !== 'string' || !installPath(f.path) || seen.has(f.path) ||
-        typeof f.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(f.sha256)) throw fail
-    seen.add(f.path)
-  }
+  let r: unknown
+  try { r = parseJson(text) } catch { throw fail }
+  if (!isReceipt(r)) throw fail
   return { name, receipt: r, text }
 }
 

@@ -5,13 +5,13 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { ROOT } from './brand.ts'
-import { CAST_ABI_SCHEMA, EXIT_OK } from './forge/forge-core.ts'
+import { CAST_ABI_SCHEMA, EXIT_OK } from './forge/forge-abi.ts'
 
 export const MANAGED_MARKER = '# managed-by: siso-bin-sync'
 
 export interface BinSyncOptions {
-  readonly targetDir?: string
-  readonly sourceRepo?: string
+  readonly targetDir?: string | undefined
+  readonly sourceRepo?: string | undefined
   readonly extraRepos?: readonly string[]
   readonly apply?: boolean
   readonly pruneBak?: boolean
@@ -56,7 +56,7 @@ function discoverRepoBins(repoOrBinDir: string): { name: string; sourcePath: str
   const binDir = existsSync(join(abs, 'bin')) && statSync(join(abs, 'bin')).isDirectory() ? join(abs, 'bin') : abs
   if (!existsSync(binDir)) return []
   const out: { name: string; sourcePath: string; runner: 'node' | 'python3' | 'exec' }[] = []
-  for (const ent of readdirSync(binDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const ent of readdirSync(binDir, { withFileTypes: true }).toSorted((a, b) => a.name.localeCompare(b.name))) {
     if (!ent.isFile()) continue
     const f = ent.name
     if (f.startsWith('.') || f.endsWith('.c') || f.endsWith('.h') || f.endsWith('.md') || f.endsWith('.json') || /\.test\./.test(f)) continue
@@ -138,13 +138,14 @@ export function runBinSync(opts: BinSyncOptions = {}): BinSyncReport {
         continue
       }
     }
-    actions.push({ name: item.name, targetPath, sourcePath: item.sourcePath, kind: 'skip-unmanaged', applied: false, reason: 'existing unmanaged binary preserved' })
+    actions.push({ name: item.name, targetPath, sourcePath: item.sourcePath, kind: 'skip-unmanaged', applied: false,
+      reason: 'existing unmanaged binary preserved' })
   }
 
   // 2. Optional --prune-bak: clean *.bak* litter and dangling symlinks (never touches regular non-bak user binaries)
   //    Always: a managed shim whose source is gone (a retired command) is removed, never left to fail.
   if (existsSync(targetDir)) {
-    for (const ent of readdirSync(targetDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const ent of readdirSync(targetDir, { withFileTypes: true }).toSorted((a, b) => a.name.localeCompare(b.name))) {
       const p = join(targetDir, ent.name)
       const st = lstatSync(p, { throwIfNoEntry: false })
       if (!st) continue
@@ -173,6 +174,6 @@ export function runBinSync(opts: BinSyncOptions = {}): BinSyncReport {
     schema: CAST_ABI_SCHEMA, ok: true, exitCode: EXIT_OK, scriptId: 'siso-bin-sync',
     mode: apply ? 'apply' : 'dry-run', targetDir,
     counts: { total: actions.length, created, updated, unchanged, repairedDangling, skippedUnmanaged, prunedBak, prunedDangling, pendingChanges },
-    actions, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+    actions, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
   }
 }

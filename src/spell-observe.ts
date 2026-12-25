@@ -2,8 +2,9 @@
 // evidence-only stigmergic echo emitter, per-spell coalescing, and deterministic steward wake evaluator.
 import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { KEBAB_RE, OBSERVATION_KINDS, isObj } from './spell-core.ts'
+import { KEBAB_RE, OBSERVATION_KINDS, isObj } from './spell-verify.ts'
 import { scanForLeaks } from './leak.ts'
+import { parseJson, tryParseJson } from './parse-json.ts'
 
 const HEX64 = /^[a-f0-9]{64}$/
 const DAY_MS = 86_400_000
@@ -50,10 +51,10 @@ function appendSafeJsonl(logPath: string, row: Record<string, unknown>): void {
 /** Extract a strict scalar evidence pointer (matching Bedrock packages/spells/steward.ts). Prose is never trusted. */
 export function extractEvidencePointer(raw: unknown): EvidencePointer | null {
   if (!isObj(raw)) return null
-  const trace = raw.trace_sha
-  const exit = raw.exitCode
-  const corr = raw.correctionSha256
-  const delta = raw.metricDelta
+  const trace = raw['trace_sha']
+  const exit = raw['exitCode']
+  const corr = raw['correctionSha256']
+  const delta = raw['metricDelta']
   if (typeof trace === 'string' && HEX64.test(trace)) return { trace_sha: trace }
   if (typeof exit === 'number' && Number.isInteger(exit) && exit > 0 && exit <= 255) return { exitCode: exit }
   if (typeof corr === 'string' && HEX64.test(corr)) return { correctionSha256: corr }
@@ -64,7 +65,8 @@ export function extractEvidencePointer(raw: unknown): EvidencePointer | null {
 /** Strict evidence-only stigmergic echo writer (drops all prose; identical wire contract to Bedrock steward.ts). */
 export function emitEvidenceEcho(
   logPath: string,
-  input: { id: string; severity?: 'scar' | 'normal'; now?: Date } & Partial<Record<'trace_sha' | 'exitCode' | 'correctionSha256' | 'metricDelta', unknown>>,
+  input: { id: string; severity?: 'scar' | 'normal'; now?: Date | undefined } & Partial<Record<'trace_sha' | 'exitCode' | 'correctionSha256' | 'metricDelta',
+    unknown>>,
 ): { id: string; severity: 'scar' | 'normal'; ts: string } & EvidencePointer {
   if (!KEBAB_RE.test(input.id)) throw new ObservationError(`spell id "${input.id}" must be kebab-case`)
   const proof = extractEvidencePointer(input)
@@ -86,10 +88,10 @@ export function recordObservation(
     kind: string
     evidence: string
     proposedDelta: string
-    trace_sha?: string
-    exitCode?: number
-    correctionSha256?: string
-    metricDelta?: number
+    trace_sha?: string | undefined
+    exitCode?: number | undefined
+    correctionSha256?: string | undefined
+    metricDelta?: number | undefined
     now?: Date
   },
 ): Observation {
@@ -107,14 +109,14 @@ export function recordObservation(
   const obs: Observation = {
     id: o.spellId,
     severity: o.kind === 'scar' ? 'scar' : 'normal',
-    ...(proof ?? {}),
+    ...proof,
     ts: (o.now ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z'),
     spellId: o.spellId,
     kind: o.kind as Observation['kind'],
     evidence: cleanEvidence,
     proposedDelta: cleanDelta,
   }
-  appendSafeJsonl(logPath, obs as unknown as Record<string, unknown>)
+  appendSafeJsonl(logPath, { ...obs })
   return obs
 }
 
@@ -127,7 +129,7 @@ export function coalesceObservations(logPath: string): { batches: Batch[]; skipp
   for (const line of readFileSync(logPath, 'utf8').split('\n')) {
     if (line.trim() === '') continue
     let parsed: unknown
-    try { parsed = JSON.parse(line) } catch { skipped++; continue }
+    try { parsed = parseJson(line) } catch { skipped++; continue }
     if (!isObj(parsed)) { skipped++; continue }
     const o = parsed as Partial<Observation>
     const spellId = typeof o.spellId === 'string' ? o.spellId : typeof o.id === 'string' ? o.id : ''
@@ -150,7 +152,7 @@ export function coalesceObservations(logPath: string): { batches: Batch[]; skipp
     b.count++; b.kinds[kind] = (b.kinds[kind] ?? 0) + 1; b.observations.push(normalized)
     by.set(spellId, b)
   }
-  return { batches: [...by.values()].sort((a, b) => a.spellId.localeCompare(b.spellId)), skipped }
+  return { batches: [...by.values()].toSorted((a, b) => a.spellId.localeCompare(b.spellId)), skipped }
 }
 
 export type StewardWakeReport = {
@@ -171,9 +173,9 @@ export function evaluateStewardWake(
   wakesLogPath: string,
   id: string,
   opts: {
-    nowMs?: number
+    nowMs?: number | undefined
     depth?: number
-    minEchoes?: number
+    minEchoes?: number | undefined
     cooldownMs?: number
     beforeTokens?: number
     afterTokens?: number
@@ -191,11 +193,10 @@ export function evaluateStewardWake(
     const out: Record<string, unknown>[] = []
     for (const line of readFileSync(p, 'utf8').split('\n')) {
       if (!line.trim()) continue
-      try {
-        const row = JSON.parse(line)
-        // Strict row.id === id parity with Bedrock packages/spells/steward.ts so wake cursor counts never skew.
-        if (isObj(row) && row.id === id && row.consumed !== true) out.push(row)
-      } catch { /* skip malformed line */ }
+      // A torn line parses to undefined and is skipped.
+      const row = tryParseJson(line)
+      // Strict row.id === id parity with Bedrock packages/spells/steward.ts so wake cursor counts never skew.
+      if (isObj(row) && row['id'] === id && row['consumed'] !== true) out.push(row)
     }
     return out
   }
@@ -203,11 +204,11 @@ export function evaluateStewardWake(
   const inbox = readRows(obsLogPath).filter((r) => extractEvidencePointer(r) !== null)
   const wakes = readRows(wakesLogPath)
   const last = wakes.at(-1)
-  const rawLastCount = typeof last?.count === 'number' && Number.isFinite(last.count) ? Math.trunc(last.count) : 0
+  const rawLastCount = typeof last?.['count'] === 'number' && Number.isFinite(last['count']) ? Math.trunc(last['count']) : 0
   const lastCount = Math.max(0, rawLastCount)
-  const lastAt = typeof last?.at === 'number' && Number.isFinite(last.at) ? last.at : 0
+  const lastAt = typeof last?.['at'] === 'number' && Number.isFinite(last['at']) ? last['at'] : 0
   const fresh = inbox.slice(lastCount)
-  const hasScar = fresh.some((r) => r.severity === 'scar')
+  const hasScar = fresh.some((r) => r['severity'] === 'scar')
   const ready = !last || now - lastAt >= cooldownMs
   const wake = depth === 0 && (hasScar || (ready && fresh.length >= minEchoes))
 

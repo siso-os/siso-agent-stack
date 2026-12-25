@@ -27,14 +27,16 @@ test('rule a ignores small ratios, resolutions, hex, identifiers, inline code an
 })
 
 test('rule b: hype words and slop tells are flagged', () => {
-  for (const t of ['A revolutionary approach.', 'It is important to note that.', "It's worth noting this.", 'In conclusion, done.', 'We delve into it.', 'A rich tapestry of tools.', 'Seamlessly integrates.']) {
+  for (const t of ['A revolutionary approach.', 'It is important to note that.', "It's worth noting this.", 'In conclusion, done.', 'We delve into it.',
+    'A rich tapestry of tools.', 'Seamlessly integrates.']) {
     assert.deepEqual(rules(t), ['1:slop'], t)
   }
   assert.deepEqual(rules('A plain sentence with numbers 3 and 4.'), [])
 })
 
 test('rule c: phrases that freeze an autonomous agent are flagged', () => {
-  for (const t of ['Wait for approval before merging.', 'Ask the user before editing.', 'Get sign-off before shipping.', 'Get explicit signoff before shipping.', 'wait for the user\'s confirmation']) {
+  for (const t of ['Wait for approval before merging.', 'Ask the user before editing.', 'Get sign-off before shipping.',
+    'Get explicit signoff before shipping.', 'wait for the user\'s confirmation']) {
     assert.deepEqual(rules(t), ['1:stop-word'], t)
   }
   assert.deepEqual(rules('Merge on green; name the one real gate.'), [])
@@ -60,7 +62,7 @@ test('diff mode scans only added lines and keeps input line numbers', () => {
 
 test('every rule id is covered by a planted case', () => {
   const planted = '100x.\n\nIt is important to note.\n\nWait for approval.\n\nProven via mock.\n'
-  assert.deepEqual([...new Set(scanText(planted).map((f) => f.rule))].sort(), [...RULES].sort())
+  assert.deepEqual([...new Set(scanText(planted).map((f) => f.rule))].toSorted(), [...RULES].toSorted())
 })
 
 test('CLI exit codes: 0 clean, 1 findings, 2 usage or missing path; --json shape; directories recurse', () => {
@@ -79,7 +81,7 @@ test('CLI exit codes: 0 clean, 1 findings, 2 usage or missing path; --json shape
   try { assert.equal(main([dir, '--json']), 1) } finally { console.log = log }
   const out = JSON.parse(lines.join('\n'))
   assert.equal(out.ok, false)
-  assert.deepEqual(out.findings.map((f: { rule: string }) => f.rule).sort(), ['slop', 'unsourced-multiplier'])
+  assert.deepEqual(out.findings.map((f: { rule: string }) => f.rule).toSorted(), ['slop', 'unsourced-multiplier'])
   assert.ok(out.findings.every((f: { file: string; line: number }) => f.file.startsWith(dir) && f.line === 1))
 })
 

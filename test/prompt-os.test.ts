@@ -17,8 +17,11 @@ import {
 import { renderPromptsHubHtml } from '../src/prompt-os-hub.ts'
 import { handleMessage } from '../src/spells-mcp.ts'
 import { mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 const CLI = join(ROOT, 'bin', 'siso-prompt.ts')
+// compose records usage; keep it out of whichever directory the tests are run from
+process.env['SISO_PROMPTS_STATE_DIR'] = mkTmp('siso-prompts-usage-')
 const runCli = (args: string[], extraEnv: Record<string, string> = {}) =>
   spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', env: { ...process.env, ...extraEnv } })
 
@@ -45,19 +48,19 @@ test('planted defects (dangling brick, hype/slop, secret leak) fail verifyPrompt
   writeFileSync(mPath, JSON.stringify(mDoc, null, 2))
   const rep = verifyPromptsCatalog(tmp)
   assert.equal(rep.ok, false)
-  const codes = rep.findings.map((f) => f.code)
-  assert.ok(codes.includes('DANGLING_BRICK'))
-  assert.ok(codes.includes('BS_UNSOURCED-MULTIPLIER'))
-  assert.ok(codes.includes('LEAK'))
+  const codes = new Set(rep.findings.map((f) => f.code))
+  assert.ok(codes.has('DANGLING_BRICK'))
+  assert.ok(codes.has('BS_UNSOURCED-MULTIPLIER'))
+  assert.ok(codes.has('LEAK'))
 })
 
 test('searchPrompts ranks missions and bricks by query, domain, kind, and role', () => {
   const cat = loadPromptsCatalog(ROOT)
   const slop = searchPrompts(cat, 'slop defender audit', { kind: 'mission', limit: 3 })
-  assert.equal(slop[0].id, 'theo-slop-audit')
+  assert.equal(must(slop[0]).id, 'theo-slop-audit')
   const gates = searchPrompts(cat, 'falsify prove wrong', { kind: 'brick', role: 'gate', limit: 5 })
   assert.ok(gates.length >= 1)
-  assert.ok(gates.every((g) => g.role === 'gate'))
+  assert.deepEqual(new Set(gates.map((g) => g.role)), new Set(['gate']))
   const ci = searchPrompts(cat, 'ci', { domain: 'ci', kind: 'mission' })
   assert.ok(ci.some((h) => h.id === 'theo-ci-speed-wins'))
 })
@@ -110,7 +113,7 @@ test('receipts & leaderboard track win rate and promote to proven only with base
     baselineCompared: false,
   }, { stateDir })
   let lb = buildLeaderboard(cat, readReceipts({ stateDir }))
-  let row = lb.missions.find((r) => r.id === 'theo-ci-speed-wins')!
+  let row = must(lb.missions.find((r) => r.id === 'theo-ci-speed-wins'))
   assert.equal(row.status, 'measured')
   assert.equal(row.prsMerged, 2)
 
@@ -127,7 +130,7 @@ test('receipts & leaderboard track win rate and promote to proven only with base
     baselineCompared: true,
   }, { stateDir })
   lb = buildLeaderboard(cat, readReceipts({ stateDir }))
-  row = lb.missions.find((r) => r.id === 'theo-ci-speed-wins')!
+  row = must(lb.missions.find((r) => r.id === 'theo-ci-speed-wins'))
   assert.equal(row.status, 'proven')
   assert.equal(row.runs, 2)
   assert.equal(row.winRate, 1)
@@ -155,7 +158,8 @@ test('siso-prompt CLI passes --schema, --self-test, verify, compose, receipt, le
   assert.equal(cJson.prLabel, '10WH (10x Win Hunt)')
   assert.match(cJson.prompt, /DEV only/)
 
-  const rec = runCli(['receipt', '--mission', 'theo-10wh-runtime-perf', '--outcome', 'win', '--prs', '1', '--delta', '-45% p95', '--baseline', '--state-dir', stateDir])
+  const rec = runCli(['receipt', '--mission', 'theo-10wh-runtime-perf', '--outcome', 'win', '--prs', '1', '--delta', '-45% p95', '--baseline', '--state-dir',
+    stateDir])
   assert.equal(rec.status, 0, rec.stderr)
 
   const lb = runCli(['leaderboard', '--state-dir', stateDir, '--json'])
@@ -184,15 +188,16 @@ test('siso-spells-mcp exposes Prompts OS via spell_query(prompts) and spell_exec
     params: { name: 'spell_query', arguments: { domain: 'prompts', query: 'slop audit', kind: 'mission', limit: 5 } },
   }) as { result: { content: { text: string }[]; isError?: boolean } }
   assert.equal(q.result.isError, undefined)
-  const hits = JSON.parse(q.result.content[0].text)
+  const hits = JSON.parse(must(q.result.content[0]).text)
   assert.equal(hits[0].id, 'theo-slop-audit')
 
   const c = handleMessage({
     jsonrpc: '2.0', id: 3, method: 'tools/call',
-    params: { name: 'spell_exec', arguments: { action: 'compose', id: 'theo-compute-wins', args: { bricks: ['gate-adversarial-falsifier'], repo: 'siso', walls: ['off-laptop'] } } },
+    params: { name: 'spell_exec', arguments: { action: 'compose', id: 'theo-compute-wins',
+      args: { bricks: ['gate-adversarial-falsifier'], repo: 'siso', walls: ['off-laptop'] } } },
   }) as { result: { content: { text: string }[]; isError?: boolean } }
   assert.equal(c.result.isError, undefined)
-  const composed = JSON.parse(c.result.content[0].text)
+  const composed = JSON.parse(must(c.result.content[0]).text)
   assert.equal(composed.schema, COMPOSE_SCHEMA)
   assert.ok(composed.bricks.some((b: { id: string }) => b.id === 'gate-adversarial-falsifier'))
   assert.match(composed.prompt, /off-laptop/)

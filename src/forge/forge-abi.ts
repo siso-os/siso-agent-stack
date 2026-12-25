@@ -1,4 +1,4 @@
-// src/forge/forge-core.ts — Shared zero-dep primitives for siso-forge and siso-cast.
+// src/forge/forge-abi.ts — Shared zero-dep primitives for siso-forge and siso-cast.
 // Enforces siso.cast-abi/1: --json, --schema, --self-test, --dry-run, NODE_TEST_CONTEXT scrub, 4-class exit codes (0,1,2,75).
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -9,6 +9,7 @@ export {
   readCastTelemetry, rebuildRegistryIndex, sha256,
   type CastTelemetryEntry, type IndexEntry, type RegistryIndex,
 } from './registry.ts'
+import { asRecord, parseJson } from '../parse-json.ts'
 
 export const CAST_ABI_SCHEMA = 'siso.cast-abi/1'
 export const DEOPT_PACKET_SCHEMA = 'siso.deopt-packet/1'
@@ -22,12 +23,14 @@ export const EXIT_DEOPT = 75 // EX_TEMPFAIL — structured de-optimization bailo
 
 export const KEBAB_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 export const SHELL_META_RE = /[;&|`$><\r\n]/
-export const SECRET_PATH_RE = /(?:^|\/)(?:\.env(?:\..+)?|\.credentials|id_rsa|id_ed25519|secrets?(?:\.[^/]+)?|[^/]+\.(?:pem|key|p12)|[^/]*(?:payroll|cccd)[^/]*)$/i
+export const SECRET_PATH_RE =
+  /(?:^|\/)(?:\.env(?:\..+)?|\.credentials|id_rsa|id_ed25519|secrets?(?:\.[^/]+)?|[^/]+\.(?:pem|key|p12)|[^/]*(?:payroll|cccd)[^/]*)$/i
 export const SENSITIVE_SUBPATH_RE = /(?:^|\/)(?:\.git\/config|\.credentials\/|\.aws\/credentials|etc\/|private\/etc\/)/i
 export const PARAM_SLOT_RE = /^\{\{[a-zA-Z0-9_-]+\}\}$/
 
 export const DEFAULT_SAFE_BINS: ReadonlySet<string> = new Set([
-  'node', 'git', 'python3', 'npm', 'npx', 'rg', 'fd', 'wc', 'diff', 'jq', 'shasum', 'tsc', 'pytest', 'go', 'cargo', 'ls', 'stat', 'oxlint', 'biome', 'eslint', 'ruff', 'mypy',
+  'node', 'git', 'python3', 'npm', 'npx', 'rg', 'fd', 'wc', 'diff', 'jq', 'shasum', 'tsc', 'pytest', 'go', 'cargo', 'ls', 'stat', 'oxlint', 'biome', 'eslint',
+    'ruff', 'mypy',
 ])
 
 export interface InputFieldSpec {
@@ -53,7 +56,7 @@ export function futureIsoDate(days: number, now: Date = new Date()): string {
 /** Return a copy of env with Node 22 NODE_TEST_CONTEXT scrubbed so nested `node --test` cannot silently exit 0. */
 export function scrubbedEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base }
-  delete env.NODE_TEST_CONTEXT
+  delete env['NODE_TEST_CONTEXT']
   return env
 }
 
@@ -77,7 +80,10 @@ export function checkUnsafeToken(token: string, opts: { allowSlot?: boolean; all
 export function sanitizeSpellProse(text: string): string {
   return text
     .replaceAll('!', '.')
-    .replace(/\b(revolutionary|game-?chang\w*|ground-?breaking|cutting-edge|supercharg\w*|turbo-?charg\w*|unleash\w*|magical(?:ly)?|seamless(?:ly)?|world-class|best-in-class|next-level|blazing(?:ly)?|effortless(?:ly)?|10x engineer|state-of-the-art|mind-?blowing|paradigm-shift\w*|delv\w*|tapestry)\b/gi, 'deterministic')
+    .replace(new RegExp(
+      String.raw`\b(revolutionary|game-?chang\w*|ground-?breaking|cutting-edge|supercharg\w*|turbo-?charg\w*|unleash\w*|magical(?:ly)?|` +
+      String.raw`seamless(?:ly)?|world-class|best-in-class|next-level|blazing(?:ly)?|effortless(?:ly)?|10x engineer|state-of-the-art|mind-?blowing|` +
+      String.raw`paradigm-shift\w*|delv\w*|tapestry)\b`, 'gi'), 'deterministic')
     .replace(/\s+/g, ' ').trim()
 }
 
@@ -112,7 +118,8 @@ export function buildSpellDocs(meta: SpellBundleMeta, today = todayIso()): { spe
     invocation: { auto: false, disableModelInvocation: false, triggers, maxActivePeers: 7 },
     mana: { maxTokens: 0, targetCastMs: Math.max(1, Math.round(meta.targetCastMs)), preferredModelClass: 'none' },
     reagents: { binaries: meta.binaries.length > 0 ? [...new Set(meta.binaries)] : ['node'], paths: [], schemas: [], forbids: [] },
-    counterspell: { machineGate: 'node run.ts --self-test', falsifierCmd: 'node --test run.test.ts', exitContract: '0=pass,1=falsified,2=unmeasurable', realArtifactTier: 'cli' },
+    counterspell: { machineGate: 'node run.ts --self-test', falsifierCmd: 'node --test run.test.ts', exitContract: '0=pass,1=falsified,2=unmeasurable',
+      realArtifactTier: 'cli' },
     ablation: { status: 'untested', receiptPath: null, deltaPassRatePp: null, deltaCostPct: null },
     lineage: { peopleGraphIds: [], upstreamRepo: 'siso-agent-stack', upstreamCommit: null, license: 'MIT' },
     evolution: { aftercastSubSpell: 'spell-evolve', autoEvolve: false, maxLinesHardCap: 65, promotionPolicy: 'ablation-gated', recursionDepthLimit: 0 },
@@ -125,31 +132,40 @@ export function buildSpellDocs(meta: SpellBundleMeta, today = todayIso()): { spe
 /** Validate a forged bundle in isolation: checks --schema, --self-test, and node --test run.test.ts. */
 export function verifyForgedBundle(bundleDir: string, timeoutMs = 30_000) {
   const t0 = performance.now(), runPath = join(bundleDir, 'run.ts'), testPath = join(bundleDir, 'run.test.ts'), env = scrubbedEnv()
-  const fail = (reason: string, p: Partial<{ schemaOk: boolean; selfTestOk: boolean; dryRunOk: boolean; plantedDefectCaught: boolean; oodDeoptExit75: boolean; unitTestsOk: boolean; selfTestReport: Record<string, unknown> }> = {}) => ({
+  const fail = (reason: string, p: Partial<{ schemaOk: boolean; selfTestOk: boolean; dryRunOk: boolean; plantedDefectCaught: boolean; oodDeoptExit75: boolean;
+    unitTestsOk: boolean; selfTestReport: Record<string, unknown> }> = {}) => ({
     ok: false, schemaOk: p.schemaOk ?? false, selfTestOk: p.selfTestOk ?? false, dryRunOk: p.dryRunOk ?? false,
     plantedDefectCaught: p.plantedDefectCaught ?? false, oodDeoptExit75: p.oodDeoptExit75 ?? false, unitTestsOk: p.unitTestsOk ?? false,
-    wallMs: +(performance.now() - t0).toFixed(3), reason, ...(p.selfTestReport ? { selfTestReport: p.selfTestReport } : {}),
+    wallMs: Number((performance.now() - t0).toFixed(3)), reason, ...(p.selfTestReport ? { selfTestReport: p.selfTestReport } : {}),
   })
   if (!existsSync(runPath) || !existsSync(testPath)) return fail('missing run.ts or run.test.ts in bundle')
 
-  const schemaRes = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', runPath, '--schema'], { cwd: bundleDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs })
+  const schemaRes = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', runPath, '--schema'],
+    { cwd: bundleDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs })
   if (schemaRes.status !== 0) return fail(`--schema exited ${schemaRes.status}: ${String(schemaRes.stderr ?? '').trim()}`)
   let schemaObj: Record<string, unknown>
-  try { schemaObj = JSON.parse(String(schemaRes.stdout ?? '').trim()) as Record<string, unknown> } catch { return fail('--schema stdout is not valid JSON') }
-  if (schemaObj.abi !== CAST_ABI_SCHEMA || schemaObj.tier !== 'T0-cantrip' || schemaObj.tokens !== 0 || schemaObj.costUsd !== 0) {
+  try { schemaObj = asRecord(parseJson(String(schemaRes.stdout ?? '').trim())) } catch { return fail('--schema stdout is not valid JSON') }
+  if (schemaObj['abi'] !== CAST_ABI_SCHEMA || schemaObj['tier'] !== 'T0-cantrip' || schemaObj['tokens'] !== 0 || schemaObj['costUsd'] !== 0) {
     return fail(`--schema must declare abi="${CAST_ABI_SCHEMA}", tier="T0-cantrip", tokens=0, costUsd=0`)
   }
 
-  const selfRes = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', runPath, '--self-test'], { cwd: bundleDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs })
+  const selfRes = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', runPath, '--self-test'],
+    { cwd: bundleDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs })
   let selfReport: Record<string, unknown> | undefined
-  try { selfReport = JSON.parse(String(selfRes.stdout ?? '').trim()) as Record<string, unknown> } catch {
+  try { selfReport = asRecord(parseJson(String(selfRes.stdout ?? '').trim())) } catch {
     return fail(`--self-test exited ${selfRes.status} with non-JSON stdout: ${String(selfRes.stderr ?? '').slice(0, 200)}`, { schemaOk: true })
   }
-  if (selfRes.status !== 0 || selfReport.ok !== true) return fail(`--self-test failed (exit ${selfRes.status}): ${String(selfReport.reason ?? selfRes.stderr ?? 'unknown')}`, { schemaOk: true, selfTestReport: selfReport })
-  if (selfReport.plantedDefectCaught !== true) return fail('--self-test did not prove plantedDefectCaught=true', { schemaOk: true, selfTestOk: true, selfTestReport: selfReport })
-  if (selfReport.oodDeoptExit75 !== true) return fail('--self-test did not prove oodDeoptExit75=true', { schemaOk: true, selfTestOk: true, plantedDefectCaught: true, selfTestReport: selfReport })
+  if (selfRes.status !== 0 || selfReport['ok'] !== true) return fail(`--self-test failed (exit ${selfRes.status}): ${String(selfReport['reason']
+    ?? selfRes.stderr ?? 'unknown')}`, { schemaOk: true, selfTestReport: selfReport })
+  if (selfReport['plantedDefectCaught'] !== true) return fail('--self-test did not prove plantedDefectCaught=true',
+    { schemaOk: true, selfTestOk: true, selfTestReport: selfReport })
+  if (selfReport['oodDeoptExit75'] !== true) return fail('--self-test did not prove oodDeoptExit75=true',
+    { schemaOk: true, selfTestOk: true, plantedDefectCaught: true, selfTestReport: selfReport })
 
-  const testRes = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', '--test', testPath], { cwd: bundleDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs })
-  if (testRes.status !== 0) return fail(`run.test.ts failed (exit ${testRes.status}): ${String(testRes.stderr || testRes.stdout).slice(0, 300)}`, { schemaOk: true, selfTestOk: true, dryRunOk: true, plantedDefectCaught: true, oodDeoptExit75: true, selfTestReport: selfReport })
-  return { ok: true, schemaOk: true, selfTestOk: true, dryRunOk: true, plantedDefectCaught: true, oodDeoptExit75: true, unitTestsOk: true, wallMs: +(performance.now() - t0).toFixed(3), selfTestReport: selfReport }
+  const testRes = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', '--test', testPath],
+    { cwd: bundleDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs })
+  if (testRes.status !== 0) return fail(`run.test.ts failed (exit ${testRes.status}): ${String(testRes.stderr || testRes.stdout).slice(0, 300)}`,
+    { schemaOk: true, selfTestOk: true, dryRunOk: true, plantedDefectCaught: true, oodDeoptExit75: true, selfTestReport: selfReport })
+  return { ok: true, schemaOk: true, selfTestOk: true, dryRunOk: true, plantedDefectCaught: true, oodDeoptExit75: true, unitTestsOk: true,
+    wallMs: Number((performance.now() - t0).toFixed(3)), selfTestReport: selfReport }
 }

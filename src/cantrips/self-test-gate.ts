@@ -29,7 +29,7 @@ export interface SelfTestGateOptions {
 /** Return a copy of env with Node 22 NODE_TEST_CONTEXT scrubbed so nested `node --test` cannot silently exit 0. */
 export function scrubbedEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base }
-  delete env.NODE_TEST_CONTEXT
+  delete env['NODE_TEST_CONTEXT']
   return env
 }
 
@@ -44,8 +44,8 @@ function runValidator(cmd: readonly string[], args: readonly string[], cwd: stri
 function discoverFixtures(dir: string): { valid: string[]; defect: string[] } {
   const root = resolve(dir)
   if (!existsSync(root)) return { valid: [], defect: [] }
-  const valid = globSync('{valid*,pass/*}', { cwd: root }).map((p) => join(root, p)).sort()
-  const defect = globSync('{defect*,planted*,fail/*}', { cwd: root }).map((p) => join(root, p)).sort()
+  const valid = globSync('{valid*,pass/*}', { cwd: root }).map((p) => join(root, p)).toSorted()
+  const defect = globSync('{defect*,planted*,fail/*}', { cwd: root }).map((p) => join(root, p)).toSorted()
   return { valid, defect }
 }
 
@@ -56,7 +56,7 @@ export function runSelfTestGate(opts: SelfTestGateOptions): SelfTestGateReport {
   const timeoutMs = opts.timeoutMs ?? 30_000
   const done = (exitCode: 0 | 1 | 2, selfTestPassed: boolean, plantedDefectCaught: boolean, scannedCount: number, reason?: string): SelfTestGateReport => ({
     ok: exitCode === 0, exitCode, selfTestPassed, plantedDefectCaught, scannedCount,
-    wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0, ...(reason ? { reason } : {}),
+    wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0, ...(reason ? { reason } : {}),
   })
 
   if (!opts.validator.length) return done(2, false, false, 0, 'validator command required')
@@ -77,7 +77,7 @@ export function runSelfTestGate(opts: SelfTestGateOptions): SelfTestGateReport {
   }
 
   // 3. Fail-closed non-empty discovery guard on target glob.
-  const targets = globSync(opts.targetGlob, { cwd }).map((p) => join(cwd, p)).sort()
+  const targets = globSync(opts.targetGlob, { cwd }).map((p) => join(cwd, p)).toSorted()
   if (targets.length === 0) return done(2, true, true, 0, `target glob matched 0 files: ${opts.targetGlob}`)
 
   // 4. Validate real targets with NODE_TEST_CONTEXT scrubbed.
@@ -93,7 +93,7 @@ export function runSpellVerifySelfTest(today = todayIso()): SelfTestGateReport {
   const reviewBy = new Date(Date.parse(`${today}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10)
   const done = (exitCode: 0 | 1 | 2, selfTestPassed: boolean, plantedDefectCaught: boolean, scannedCount: number, reason?: string): SelfTestGateReport => ({
     ok: exitCode === 0, exitCode, selfTestPassed, plantedDefectCaught, scannedCount,
-    wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0, ...(reason ? { reason } : {}),
+    wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0, ...(reason ? { reason } : {}),
   })
   try {
     const validMd = [
@@ -121,7 +121,8 @@ export function runSpellVerifySelfTest(today = todayIso()): SelfTestGateReport {
       invocation: { auto: false, disableModelInvocation: false, triggers: ['fixture clean'], maxActivePeers: 7 },
       mana: { maxTokens: 0, targetCastMs: 50, preferredModelClass: 'none' },
       reagents: { binaries: ['node'], paths: [], schemas: [], forbids: [] },
-      counterspell: { machineGate: 'bin/siso-spell.ts', falsifierCmd: 'node bin/siso-spell.ts verify .', exitContract: '0=pass,1=falsified,2=unmeasurable', realArtifactTier: 'cli' },
+      counterspell: { machineGate: 'bin/siso-spell.ts', falsifierCmd: 'node bin/siso-spell.ts verify .', exitContract: '0=pass,1=falsified,2=unmeasurable',
+        realArtifactTier: 'cli' },
       ablation: { status: 'untested', receiptPath: null, deltaPassRatePp: null, deltaCostPct: null },
       lineage: { peopleGraphIds: [], upstreamRepo: null, upstreamCommit: null, license: 'MIT' },
       evolution: { aftercastSubSpell: null, autoEvolve: false, maxLinesHardCap: 65, promotionPolicy: 'ablation-gated', recursionDepthLimit: 0 },
@@ -173,16 +174,16 @@ export function main(argv: string[]): number {
   let fixturesDir = '', targetGlob = '', cwd = process.cwd()
   const validator: string[] = []
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--validator') { const v = argv[++i]; if (v) validator.push(...v.split(/\s+/).filter(Boolean)) }
     else if (a === '--validator-arg') { const v = argv[++i]; if (v !== undefined) validator.push(v) }
     else if (a === '--fixtures') fixturesDir = argv[++i] ?? ''
     else if (a === '--target-glob') targetGlob = argv[++i] ?? ''
     else if (a === '--cwd') cwd = argv[++i] ?? cwd
-    else { console.error(`unknown arg: ${a}`); return 2 }
+    else { process.stderr.write(`unknown arg: ${a}\n`); return 2 }
   }
   const rep = runSelfTestGate({ validator, fixturesDir, targetGlob, cwd })
-  if (rep.reason) console.error(`self-test-gate: ${rep.reason}`)
+  if (rep.reason) process.stderr.write(`self-test-gate: ${rep.reason}\n`)
   process.stdout.write(`${JSON.stringify(rep)}\n`)
   return rep.exitCode
 }

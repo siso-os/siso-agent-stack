@@ -7,6 +7,7 @@ import { ObservationError, coalesceObservations, compileSpells, lockRelFor, reco
 import { main } from '../bin/siso-spell.ts'
 import { mkTmp } from './helpers.ts'
 import { FLAGSHIP, GRIMOIRES, TODAY, copySpells, edit, quiet, readJson } from './spells-helpers.ts'
+import { must } from '../src/must.ts'
 
 // ---- zero-copy compiler ----
 test('compile projects canonical SPELL.md as relative symlinks for claude and codex and writes a deterministic lock', () => {
@@ -83,7 +84,7 @@ test('a spell removed from the spellbook has its links retired on the next compi
   compileSpells({ source, target, today: TODAY })
   for (const g of GRIMOIRES) {
     const gm = readJson(join(source, `grimoires/${g}.json`))
-    writeFileSync(join(source, `grimoires/${g}.json`), JSON.stringify({ ...gm, spells: gm.spells.filter((s: string) => s !== 'siso-poteto-mode') }))
+    writeFileSync(join(source, `grimoires/${g}.json`), JSON.stringify({ ...gm, spells: gm['spells'].filter((s: string) => s !== 'siso-poteto-mode') }))
   }
   const book = readJson(join(source, 'spells/spellbook.json'))
   rmSync(join(source, 'spells/siso-poteto-mode'), { recursive: true })
@@ -97,7 +98,8 @@ test('a spell removed from the spellbook has its links retired on the next compi
 // ---- aftercast observations ----
 test('recordObservation appends one JSON line and rejects bad kinds, ids and multi-kilobyte evidence', () => {
   const log = join(mkTmp('siso-obs-'), '.siso/spell-observations.jsonl')
-  const o = recordObservation(log, { spellId: 'superintelligence', kind: 'reagent', evidence: 'corpus-query.ts: not found', proposedDelta: 'fix path', now: new Date('2026-12-14T06:00:00.123Z') })
+  const o = recordObservation(log, { spellId: 'superintelligence', kind: 'reagent', evidence: 'corpus-query.ts: not found', proposedDelta: 'fix path',
+    now: new Date('2026-12-14T06:00:00.123Z') })
   assert.equal(o.ts, '2026-12-14T06:00:00Z')
   const text = readFileSync(log, 'utf8')
   assert.equal(text.split('\n').filter(Boolean).length, 1)
@@ -124,7 +126,7 @@ test('coalesceObservations groups pending observations per spell for one steward
   const { batches, skipped } = coalesceObservations(log)
   assert.equal(skipped, 1)
   assert.deepEqual(batches.map((b) => [b.spellId, b.count]), [['spell-evolve', 1], ['superintelligence', 3]])
-  assert.deepEqual(batches[1].kinds, { scar: 2, 'cross-realm': 1 })
+  assert.deepEqual(must(batches[1]).kinds, { scar: 2, 'cross-realm': 1 })
   assert.equal(coalesceObservations(join(mkTmp('siso-obs-'), 'none.jsonl')).batches.length, 0)
 })
 

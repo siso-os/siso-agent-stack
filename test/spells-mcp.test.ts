@@ -7,21 +7,24 @@ import { ROOT } from '../src/brand.ts'
 import { ToolError } from '../src/spells-mcp-query.ts'
 import { handleMessage, type Deps } from '../src/spells-mcp.ts'
 import { mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 const env = (extra: Record<string, string> = {}) => ({ SISO_SPELL_ROOTS: ROOT, ...extra })
 let n = 0
 const call = (name: string, args: Record<string, unknown>, deps: Deps = {}) => {
-  const r = handleMessage({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } }, { env: env(), ...deps }) as { result: { content: { text: string }[]; isError?: boolean } }
-  return { isError: r.result.isError === true, text: r.result.content[0].text, json: () => JSON.parse(r.result.content[0].text) }
+  const r = handleMessage({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } },
+    { env: env(), ...deps }) as { result: { content: { text: string }[]; isError?: boolean } }
+  return { isError: r.result.isError === true, text: must(r.result.content[0]).text, json: () => JSON.parse(must(r.result.content[0]).text) }
 }
 
 test('initialize, ping and notifications follow JSON-RPC 2.0', () => {
-  const init = handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } }) as { result: { protocolVersion: string; capabilities: object; serverInfo: { name: string } } }
+  const init = handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } }) as { result: { protocolVersion: string;
+    capabilities: Record<string, unknown>; serverInfo: { name: string } } }
   assert.equal(init.result.protocolVersion, '2025-03-26')
   assert.deepEqual(init.result.capabilities, { tools: {} })
   assert.equal(init.result.serverInfo.name, 'siso-spells-mcp')
   assert.equal(handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), undefined)
-  assert.deepEqual((handleMessage({ jsonrpc: '2.0', id: 2, method: 'ping' }) as { result: object }).result, {})
+  assert.deepEqual((handleMessage({ jsonrpc: '2.0', id: 2, method: 'ping' }) as { result: Record<string, unknown> }).result, {})
   assert.equal((handleMessage({ jsonrpc: '2.0', id: 3, method: 'nope' }) as { error: { code: number } }).error.code, -32601)
   assert.equal((handleMessage({ id: 4 }) as { error: { code: number } }).error.code, -32600)
 })
@@ -47,8 +50,9 @@ test('spell_query validates input and degrades gracefully when a backend is abse
   assert.equal(call('spell_query', { domain: 'spells', query: '--help' }).isError, true)
   assert.equal(call('spell_query', { domain: 'spells', query: '' }).isError, true)
   const missing = mkTmp('siso-absent-')
-  for (const [domain, key] of [['world', 'SISO_WORLD_SPELLBOOK_DIR'], ['pantheon', 'SISO_WORLD_SPELLBOOK_DIR'], ['gq', 'SISO_GQ_ATLAS_DIR'], ['corpus', 'SISO_BEDROCK_DIR'], ['lounge', 'SISO_IDEAS_LOUNGE_DIR']]) {
-    const r = call('spell_query', { domain, query: 'law' }, { env: env({ [key]: missing }) })
+  for (const [domain, key] of [['world', 'SISO_WORLD_SPELLBOOK_DIR'], ['pantheon', 'SISO_WORLD_SPELLBOOK_DIR'], ['gq', 'SISO_GQ_ATLAS_DIR'],
+    ['corpus', 'SISO_BEDROCK_DIR'], ['lounge', 'SISO_IDEAS_LOUNGE_DIR']]) {
+    const r = call('spell_query', { domain, query: 'law' }, { env: env({ [must(key)]: missing }) })
     assert.equal(r.isError, true, domain)
     assert.match(r.text, /not found/, domain)
   }
@@ -127,7 +131,8 @@ test('spell_exec echo rejects prose and accepts scalar proof; steward_check wake
   assert.equal(call('spell_exec', { action: 'echo', id: 'correct', args: { exitCode: 0 } }, deps).isError, true)
   assert.equal(existsSync(join(stateDir, 'spell-observations.jsonl')), false)
   assert.equal(call('spell_exec', { action: 'steward_check', id: 'correct' }, deps).json().wake, false)
-  for (const args of [{ exitCode: 1 }, { traceSha: 'c'.repeat(64) }, { metricDelta: 2.5 }]) assert.equal(call('spell_exec', { action: 'echo', id: 'correct', args }, deps).isError, false)
+  for (const args of [{ exitCode: 1 }, { traceSha: 'c'.repeat(64) }, { metricDelta: 2.5 }]) assert
+    .equal(call('spell_exec', { action: 'echo', id: 'correct', args }, deps).isError, false)
   const rep = call('spell_exec', { action: 'steward_check', id: 'correct', args: { record: true } }, deps).json()
   assert.deepEqual([rep.wake, rep.reason, rep.count], [true, 'min-echoes', 3])
   assert.equal(call('spell_exec', { action: 'steward_check', id: 'correct' }, deps).json().wake, false)
@@ -148,7 +153,8 @@ test('spell_exec gq_get validates the id and calls the atlas get subcommand', ()
 })
 
 test('the stdio binary speaks newline-delimited JSON-RPC and survives a bad line', () => {
-  const input = ['{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}', 'not json', '{"jsonrpc":"2.0","method":"notifications/initialized"}', '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'].join('\n')
+  const input = ['{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}', 'not json', '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+    '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'].join('\n')
   const res = spawnSync('node', [join(ROOT, 'bin/siso-spells-mcp.ts')], { input, encoding: 'utf8', env: { ...process.env, ...env() } })
   assert.equal(res.status, 0, res.stderr)
   const rows = res.stdout.trim().split('\n').map((l) => JSON.parse(l))

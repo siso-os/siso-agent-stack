@@ -8,6 +8,10 @@ import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { ROOT } from '../brand.ts'
 import { scrubbedEnv } from '../cantrips/self-test-gate.ts'
+import { must } from '../must.ts'
+import { isRecord, parseJson } from '../parse-json.ts'
+import { reportError } from '../report-error.ts'
+import { mapBounded } from '../map-bounded.ts'
 
 const execFileAsync = promisify(execFile)
 const GIT_IDENTITY_ENV = {
@@ -16,9 +20,13 @@ const GIT_IDENTITY_ENV = {
 }
 
 export type ForkStrategy = 'apfs-clonefile2' | 'apfs-cp-cR' | 'linux-reflink-auto' | 'copy-fallback'
-export interface CandidatePatch { readonly id: string; readonly patchPath?: string; readonly patchText?: string; readonly files?: Readonly<Record<string, string>> }
-export interface UniverseResult { readonly id: string; readonly passed: boolean; readonly exitCode: number; readonly forkMs: number; readonly applyMs: number; readonly verifyMs: number; readonly commitSha: string | null; readonly error?: string }
-export interface SavescumOptions { readonly repoDir: string; readonly patches: readonly CandidatePatch[]; readonly cantrip: readonly string[]; readonly autoGcLoose?: number; readonly cloneBaseDir?: string; readonly timeoutMs?: number }
+export interface CandidatePatch { readonly id: string; readonly patchPath?: string; readonly patchText?: string;
+  readonly files?: Readonly<Record<string, string>> }
+const isCandidatePatch = (v: unknown): v is CandidatePatch => isRecord(v) && typeof v['id'] === 'string'
+export interface UniverseResult { readonly id: string; readonly passed: boolean; readonly exitCode: number; readonly forkMs: number; readonly applyMs: number;
+  readonly verifyMs: number; readonly commitSha: string | null; readonly error?: string }
+export interface SavescumOptions { readonly repoDir: string; readonly patches: readonly CandidatePatch[]; readonly cantrip: readonly string[];
+  readonly autoGcLoose?: number; readonly cloneBaseDir?: string | undefined; readonly timeoutMs?: number }
 export interface SavescumReport {
   readonly ok: boolean
   readonly exitCode: 0 | 1 | 2
@@ -59,7 +67,7 @@ export function preflightAutoGc(repoDir: string, threshold = 50): { looseObjects
 }
 
 /** Cross-platform CoW directory fork: macOS clonefile(2) -> cp -cR; Linux cp -a --reflink=auto; fallback cpSync. */
-export async function forkRepoCow(src: string, dst: string): Promise<ForkStrategy> {
+async function forkRepoCow(src: string, dst: string): Promise<ForkStrategy> {
   if (process.platform === 'darwin') {
     const helper = join(ROOT, 'bin', 'apfs-clone')
     if (existsSync(helper)) {
@@ -67,17 +75,17 @@ export async function forkRepoCow(src: string, dst: string): Promise<ForkStrateg
         accessSync(helper, constants.X_OK)
         await execFileAsync(helper, [src, dst])
         return 'apfs-clonefile2'
-      } catch { /* fall through to cp -cR */ }
+      } catch (error) { reportError('apfs clonefile unavailable, trying cp -cR', error) }
     }
     try {
       await execFileAsync('cp', ['-cR', src, dst])
       return 'apfs-cp-cR'
-    } catch { /* fall through */ }
+    } catch (error) { reportError('cp -cR unavailable, copying', error) }
   } else if (process.platform === 'linux') {
     try {
       await execFileAsync('cp', ['-a', '--reflink=auto', src, dst])
       return 'linux-reflink-auto'
-    } catch { /* fall through */ }
+    } catch (error) { reportError('cp --reflink unavailable, copying', error) }
   }
   cpSync(src, dst, { recursive: true })
   return 'copy-fallback'
@@ -101,14 +109,14 @@ function applyCandidate(dir: string, cand: CandidatePatch): string | null {
 }
 
 /** Zero-checkout three-way tree merge via `git merge-tree --write-tree --name-only`. */
-export function mergeTreesZeroCheckout(gitDir: string, shaA: string, shaB: string): { clean: boolean; treeOid: string | null; conflictPaths: string[] } {
+function mergeTreesZeroCheckout(gitDir: string, shaA: string, shaB: string): { clean: boolean; treeOid: string | null; conflictPaths: string[] } {
   const r = gitSync(gitDir, ['merge-tree', '--write-tree', '--name-only', shaA, shaB])
   const lines = r.stdout.split('\n')
-  const oid = /^[0-9a-f]{40}$/.test(lines[0]?.trim() ?? '') ? lines[0]!.trim() : null
+  const oid = /^[0-9a-f]{40}$/.test(lines[0]?.trim() ?? '') ? (lines[0] ?? '').trim() : null
   if (r.ok) return { clean: true, treeOid: oid, conflictPaths: [] }
   const conflicts: string[] = []
   for (let i = 1; i < lines.length; i++) {
-    const line = lines[i]!.trim()
+    const line = (lines[i] ?? '').trim()
     if (!line) break
     conflicts.push(line)
   }
@@ -121,14 +129,16 @@ export async function runSavescumRace(opts: SavescumOptions): Promise<SavescumRe
   const repoDir = resolve(opts.repoDir)
   const timeoutMs = opts.timeoutMs ?? 30_000
   const done = (partial: Omit<SavescumReport, 'totalCriticalPathMs' | 'tokens' | 'costUsd'>): SavescumReport => ({
-    ...partial, totalCriticalPathMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+    ...partial, totalCriticalPathMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
   })
 
   if (!existsSync(repoDir) || !gitSync(repoDir, ['rev-parse', 'HEAD']).ok) {
-    return done({ ok: false, exitCode: 2, winnerId: null, mergedTreeOid: null, conflictPaths: [], universeResults: [], forkStrategy: 'copy-fallback', autoGcTriggered: false, looseObjectsBefore: -1, reason: `not a valid git repo: ${repoDir}` })
+    return done({ ok: false, exitCode: 2, winnerId: null, mergedTreeOid: null, conflictPaths: [], universeResults: [], forkStrategy: 'copy-fallback',
+      autoGcTriggered: false, looseObjectsBefore: -1, reason: `not a valid git repo: ${repoDir}` })
   }
   if (!opts.patches.length || !opts.cantrip.length) {
-    return done({ ok: false, exitCode: 2, winnerId: null, mergedTreeOid: null, conflictPaths: [], universeResults: [], forkStrategy: 'copy-fallback', autoGcTriggered: false, looseObjectsBefore: -1, reason: 'patches and cantrip command are required' })
+    return done({ ok: false, exitCode: 2, winnerId: null, mergedTreeOid: null, conflictPaths: [], universeResults: [], forkStrategy: 'copy-fallback',
+      autoGcTriggered: false, looseObjectsBefore: -1, reason: 'patches and cantrip command are required' })
   }
 
   const { looseObjectsBefore, autoGcTriggered } = preflightAutoGc(repoDir, opts.autoGcLoose ?? 50)
@@ -139,53 +149,56 @@ export async function runSavescumRace(opts: SavescumOptions): Promise<SavescumRe
   try {
     const env = scrubbedEnv()
     const [bin, ...cmdArgs] = opts.cantrip
-    const universeResults = await Promise.all(opts.patches.map(async (cand, idx): Promise<UniverseResult> => {
+    const universeResults = await mapBounded(opts.patches, async (cand, idx): Promise<UniverseResult> => {
       const safeId = cand.id.replace(/[^a-z0-9_-]+/gi, '-') || `u${idx}`
       const uDir = join(scratchRoot, `${idx}-${safeId}`)
       universeDirs.set(cand.id, uDir)
       const ft0 = performance.now()
       const strat = await forkRepoCow(repoDir, uDir)
       forkStrategy = strat
-      const forkMs = +(performance.now() - ft0).toFixed(3)
+      const forkMs = Number((performance.now() - ft0).toFixed(3))
 
       const at0 = performance.now()
       const applyErr = applyCandidate(uDir, cand)
-      const applyMs = +(performance.now() - at0).toFixed(3)
+      const applyMs = Number((performance.now() - at0).toFixed(3))
       if (applyErr) return { id: cand.id, passed: false, exitCode: 1, forkMs, applyMs, verifyMs: 0, commitSha: null, error: applyErr }
 
       const vt0 = performance.now()
       let exitCode = 0, verifyErr: string | undefined
       try {
-        await execFileAsync(bin!, cmdArgs, { cwd: uDir, env, timeout: timeoutMs })
+        await execFileAsync(must(bin), cmdArgs, { cwd: uDir, env, timeout: timeoutMs })
       } catch (err: unknown) {
         const e = err as { code?: number | string; stderr?: string }
         exitCode = typeof e.code === 'number' ? e.code : 1
         verifyErr = String(e.stderr ?? '').trim().slice(0, 200) || `exit ${exitCode}`
       }
-      const verifyMs = +(performance.now() - vt0).toFixed(3)
-      if (exitCode !== 0) return { id: cand.id, passed: false, exitCode, forkMs, applyMs, verifyMs, commitSha: null, error: verifyErr }
+      const verifyMs = Number((performance.now() - vt0).toFixed(3))
+      if (exitCode !== 0) return { id: cand.id, passed: false, exitCode, forkMs, applyMs, verifyMs, commitSha: null,
+        ...(verifyErr === undefined ? {} : { error: verifyErr }) }
 
       gitSync(uDir, ['add', '-A'])
       const commit = gitSync(uDir, ['commit', '--allow-empty', '-m', `savescum:${cand.id}`])
       const sha = commit.ok ? gitSync(uDir, ['rev-parse', 'HEAD']).stdout.trim() : null
       return { id: cand.id, passed: true, exitCode: 0, forkMs, applyMs, verifyMs, commitSha: sha }
-    }))
+    })
 
     const passing = universeResults.filter((r) => r.passed && r.commitSha)
     if (passing.length === 0) {
-      return done({ ok: false, exitCode: 1, winnerId: null, mergedTreeOid: null, conflictPaths: [], universeResults, forkStrategy, autoGcTriggered, looseObjectsBefore, reason: 'all candidates failed $0 verifier' })
+      return done({ ok: false, exitCode: 1, winnerId: null, mergedTreeOid: null, conflictPaths: [], universeResults, forkStrategy, autoGcTriggered,
+        looseObjectsBefore, reason: 'all candidates failed $0 verifier' })
     }
 
-    const winner = passing[0]!
-    const winnerDir = universeDirs.get(winner.id)!
+    const winner = must(passing[0])
+    const winnerDir = must(universeDirs.get(winner.id))
     let mergedTreeOid = gitSync(winnerDir, ['rev-parse', `${winner.commitSha}^{tree}`]).stdout.trim() || null
-    let accSha = winner.commitSha!
+    let accSha = must(winner.commitSha)
     const allConflicts = new Set<string>()
 
     for (const other of passing.slice(1)) {
-      const otherDir = universeDirs.get(other.id)!
+      const otherDir = must(universeDirs.get(other.id))
       const fetched = gitSync(winnerDir, ['fetch', '--quiet', otherDir, 'HEAD'])
-      if (!fetched.ok) return done({ ok: false, exitCode: 2, winnerId: winner.id, mergedTreeOid: null, conflictPaths: [], universeResults, forkStrategy, autoGcTriggered, looseObjectsBefore, reason: `fetch failed: ${fetched.stderr}` })
+      if (!fetched.ok) return done({ ok: false, exitCode: 2, winnerId: winner.id, mergedTreeOid: null, conflictPaths: [], universeResults, forkStrategy,
+        autoGcTriggered, looseObjectsBefore, reason: `fetch failed: ${fetched.stderr}` })
       const otherSha = gitSync(winnerDir, ['rev-parse', 'FETCH_HEAD']).stdout.trim()
       const mt = mergeTreesZeroCheckout(winnerDir, accSha, otherSha)
       if (!mt.clean) {
@@ -197,7 +210,7 @@ export async function runSavescumRace(opts: SavescumOptions): Promise<SavescumRe
       }
     }
 
-    const conflictPaths = [...allConflicts].sort()
+    const conflictPaths = [...allConflicts].toSorted()
     const ok = conflictPaths.length === 0
     return done({
       ok, exitCode: ok ? 0 : 1, winnerId: winner.id, mergedTreeOid: ok ? mergedTreeOid : null,
@@ -213,20 +226,22 @@ export async function main(argv: string[]): Promise<number> {
   let repoDir = '.', patchesPath = '', autoGcLoose = 50, cloneBaseDir: string | undefined
   const cantrip: string[] = []
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--repo') repoDir = argv[++i] ?? '.'
     else if (a === '--patches') patchesPath = argv[++i] ?? ''
     else if (a === '--auto-gc-loose') autoGcLoose = Number(argv[++i] ?? '50')
     else if (a === '--clone-base') cloneBaseDir = argv[++i]
     else if (a === '--cantrip') { const v = argv[++i]; if (v) cantrip.push(...v.split(/\s+/).filter(Boolean)) }
-    else { console.error(`unknown arg: ${a}`); return 2 }
+    else { process.stderr.write(`unknown arg: ${a}\n`); return 2 }
   }
-  if (!patchesPath || !existsSync(resolve(patchesPath))) { console.error('--patches manifest required'); return 2 }
-  const patches = JSON.parse(readFileSync(resolve(patchesPath), 'utf8')) as CandidatePatch[]
+  if (!patchesPath || !existsSync(resolve(patchesPath))) { process.stderr.write('--patches manifest required\n'); return 2 }
+  const patches = parseJson(readFileSync(resolve(patchesPath), 'utf8'))
+  if (!Array.isArray(patches) || !patches.every(isCandidatePatch)) { process.stderr.write('--patches manifest must be a list of { id, ... } patches\n');
+    return 2 }
   const rep = await runSavescumRace({ repoDir, patches, cantrip, autoGcLoose, cloneBaseDir })
-  if (rep.reason) console.error(`savescum-race: ${rep.reason}`)
+  if (rep.reason) process.stderr.write(`savescum-race: ${rep.reason}\n`)
   process.stdout.write(`${JSON.stringify(rep)}\n`)
   return rep.exitCode
 }
 
-if (import.meta.main) main(process.argv.slice(2)).then((c) => process.exit(c))
+if (import.meta.main) process.exit(await main(process.argv.slice(2)))

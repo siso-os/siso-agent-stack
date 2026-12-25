@@ -12,6 +12,7 @@ import {
   promoteTracesToDisk,
 } from '../src/cantrips/trace-to-cantrip-bridge.ts'
 import { mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 function sampleTraces(): string {
   const rows = [
@@ -60,7 +61,7 @@ test('compileTraces aligns 3 passing runs, rejects unsafe steps, and emits $0 ca
   assert.deepEqual(res.steps[0], { cmd: 'node', args: ['--check', '{{p0}}'], params: ['p0'] })
   assert.deepEqual(res.steps[1], { cmd: 'node', args: ['--test', '{{p1}}'], params: ['p1'] })
   assert.equal(res.rejectedSteps.length, 1)
-  assert.match(res.rejectedSteps[0]!.reason, /unsafe shell interpolation/)
+  assert.match(must(res.rejectedSteps[0]).reason, /unsafe shell interpolation/)
   assert.match(res.cantripSource, /delete env\.NODE_TEST_CONTEXT/)
 
   // Execute the emitted cantrip live on both a valid module and a planted broken test inside nested node:test!
@@ -68,8 +69,10 @@ test('compileTraces aligns 3 passing runs, rejects unsafe steps, and emits $0 ca
   const modPath = join(dir, 'compiled.cantrip.ts')
   writeFileSync(modPath, res.cantripSource)
   writeFileSync(join(dir, 'ok.mjs'), 'export const add = (a, b) => a + b\n')
-  writeFileSync(join(dir, 'ok.test.mjs'), "import test from 'node:test'; import assert from 'node:assert/strict'; import { add } from './ok.mjs'; test('add', () => assert.equal(add(1, 2), 3));\n")
-  writeFileSync(join(dir, 'bad.test.mjs'), "import test from 'node:test'; import assert from 'node:assert/strict'; test('must fail', () => assert.equal(1, 2));\n")
+  writeFileSync(join(dir, 'ok.test.mjs'),
+    "import test from 'node:test'; import assert from 'node:assert/strict'; import { add } from './ok.mjs'; test('add', () => assert.equal(add(1, 2), 3));\n")
+  writeFileSync(join(dir, 'bad.test.mjs'),
+    "import test from 'node:test'; import assert from 'node:assert/strict'; test('must fail', () => assert.equal(1, 2));\n")
 
   const mod = await import(pathToFileURL(modPath).href)
   assert.equal(mod.META.tier, 'T0-cantrip')
@@ -118,6 +121,6 @@ test('promoteTracesToDisk writes cantrip + negative-control test and proves nega
   assert.equal(existsSync(receipt.emittedCantripPath), true)
   assert.equal(existsSync(receipt.emittedTestPath), true)
   // Also prove emitted test runs standalone with NODE_TEST_CONTEXT scrubbed
-  const env = { ...process.env }; delete env.NODE_TEST_CONTEXT
+  const env = { ...process.env }; delete env['NODE_TEST_CONTEXT']
   execFileSync('node', ['--test', receipt.emittedTestPath], { env, stdio: 'pipe' })
 })

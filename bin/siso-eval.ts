@@ -8,8 +8,9 @@ import {
   buildArmPrompt, gradeSandbox, loadEvalSuite, materializeSandbox,
   runAblation, runPlantedBugCheck, verifyEvalSuite, type AblationArm,
 } from '../src/eval-harness.ts'
-import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-core.ts'
+import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-abi.ts'
 import { loadPromptsCatalog } from '../src/prompt-os.ts'
+import { must } from '../src/must.ts'
 
 const CLI_SCHEMA = {
   schema: CAST_ABI_SCHEMA, abi: CAST_ABI_SCHEMA, id: 'siso-eval', tier: 'T0-cantrip',
@@ -23,7 +24,8 @@ const USAGE = `usage: siso-eval list [--root <dir>] [--json]
        siso-eval planted-check [--id <id>] [--root <dir>] [--json]
        siso-eval export-sandbox <id> --out <dir> [--arm bare|composed|budgeted] [--token-budget N] [--root <dir>] [--json]
        siso-eval grade <id> --dir <sandbox-dir> [--root <dir>] [--json]
-       siso-eval ablate [--id <id1,id2>] [--arms bare,composed,budgeted] --runner-cmd "<cmd>" [--token-budget N] [--record-receipts] [--state-dir <d>] [--root <dir>] [--json]
+       siso-eval ablate [--id <id1,id2>] [--arms bare,composed,budgeted] --runner-cmd "<cmd>" [--token-budget N] [--record-receipts] [--state-dir <d>] \
+[--root <dir>] [--json]
        siso-eval --schema | --self-test`
 
 class UsageError extends Error {}
@@ -33,7 +35,7 @@ const ARMS = new Set<AblationArm>(['bare', 'composed', 'budgeted'])
 function parseFlags(argv: readonly string[]) {
   const pos: string[] = [], flags = new Map<string, string[]>(), bools = new Set<string>()
   for (let i = 0; i < argv.length; i++) {
-    const tok = argv[i]
+    const tok = argv[i] ?? ''
     if (!tok.startsWith('--')) { pos.push(tok); continue }
     const key = tok.slice(2), eq = key.indexOf('=')
     if (eq !== -1) { const k = key.slice(0, eq); flags.set(k, [...(flags.get(k) ?? []), key.slice(eq + 1)]); continue }
@@ -66,20 +68,23 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
 
   const [cmd, ...rest] = parsed.pos, { flags, bools } = parsed, asJson = bools.has('json')
   const first = (k: string) => flags.get(k)?.at(-1)
-  const root = first('root') ? resolve(first('root')!) : ROOT
+  const root = first('root') ? resolve(must(first('root'))) : ROOT
 
   try {
     if (cmd === 'verify') {
       const rep = verifyEvalSuite(root)
       if (asJson) console.log(JSON.stringify(rep, null, 2))
-      else if (rep.ok) console.log(`ok: ${rep.fixtures} eval fixtures verified (${rep.plantedVerified}/${rep.fixtures} planted-bug checked, 0 leaks, 0 blind-leaks)`)
-      else { console.error(`verify failed (${rep.findings.length} finding(s)):`); for (const f of rep.findings) console.error(`  [${f.code}] ${f.where}: ${f.msg}`) }
+      else if (rep.ok) console.log(`ok: ${rep.fixtures} eval fixtures verified (${rep.plantedVerified}/${rep
+        .fixtures} planted-bug checked, 0 leaks, 0 blind-leaks)`)
+      else { console.error(`verify failed (${rep.findings.length} finding(s)):`);
+        for (const f of rep.findings) console.error(`  [${f.code}] ${f.where}: ${f.msg}`) }
       return rep.ok ? EXIT_OK : EXIT_FAIL
     }
     const suite = loadEvalSuite(root)
     if (cmd === 'list') {
       if (asJson) console.log(JSON.stringify({ fixtures: suite.fixtures }, null, 2))
-      else for (const fx of suite.fixtures) console.log(`  ${fx.id.padEnd(36)} [${fx.cluster.padEnd(36)}] 30d=${fx.observed30d.verifiedSessions}/${fx.observed30d.broadSignalThreads} ${fx.title}`)
+      else for (const fx of suite.fixtures) console
+        .log(`  ${fx.id.padEnd(36)} [${fx.cluster.padEnd(36)}] 30d=${fx.observed30d.verifiedSessions}/${fx.observed30d.broadSignalThreads} ${fx.title}`)
       return EXIT_OK
     }
     if (cmd === 'planted-check') {
@@ -119,8 +124,8 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
     if (cmd === 'ablate') {
       const runnerCmd = first('runner-cmd')
       if (!runnerCmd) throw new UsageError('ablate requires --runner-cmd "<shell command>"')
-      const fixtureIds = first('id') ? first('id')!.split(',').map((s) => s.trim()).filter(Boolean) : undefined
-      const arms = (first('arms') ? first('arms')!.split(',').map((s) => s.trim()) : ['bare', 'composed', 'budgeted']) as AblationArm[]
+      const fixtureIds = first('id') ? must(first('id')).split(',').map((s) => s.trim()).filter(Boolean) : undefined
+      const arms = (first('arms') ? must(first('arms')).split(',').map((s) => s.trim()) : ['bare', 'composed', 'budgeted']) as AblationArm[]
       if (arms.some((a) => !ARMS.has(a))) throw new UsageError('--arms values must be bare, composed, or budgeted')
       const report = runAblation({
         root, fixtureIds, arms,

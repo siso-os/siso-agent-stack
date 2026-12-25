@@ -11,6 +11,7 @@ import {
   type EvalFixture, type FixtureGradeResult, type PlantedBugResult,
 } from './eval-harness-types.ts'
 import { composePrompt, loadPromptsCatalog, recordReceipt, type PromptsCatalog } from './prompt-os.ts'
+import { must } from './must.ts'
 
 export * from './eval-harness-types.ts'
 
@@ -34,10 +35,10 @@ function runCheck(check: EvalCheck, index: number, sandboxDir: string): EvalChec
     return { index, kind: check.kind, passed, detail: `${check.path} ${passed ? 'ok' : 'mismatch'} (${check.needle})` }
   }
   const argv = check.argv ?? []
-  const cmd = argv[0] === 'node' ? process.execPath : argv[0]
+  const cmd = argv[0] === 'node' ? process.execPath : must(argv[0])
   const res = spawnSync(cmd, argv.slice(1), {
     cwd: sandboxDir, encoding: 'utf8', timeout: check.timeoutMs ?? 4_000,
-    env: { ...process.env, ...(check.env ?? {}) },
+    env: { ...process.env, ...check.env },
   })
   const timedOut = Boolean(res.error && (res.error as NodeJS.ErrnoException).code === 'ETIMEDOUT')
   const exitOk = timedOut ? false : check.expectNonZero ? res.status !== 0 : res.status === (check.expectExit ?? 0)
@@ -46,7 +47,8 @@ function runCheck(check: EvalCheck, index: number, sandboxDir: string): EvalChec
   const stderrOk = (check.stderrIncludes ?? []).every((n) => err.includes(n))
   const budgetOk = check.maxStdoutChars === undefined || out.trim().length <= check.maxStdoutChars
   const passed = exitOk && stdoutOk && stderrOk && budgetOk
-  return { index, kind: check.kind, passed, detail: `exit=${timedOut ? 'TIMEOUT' : String(res.status)} stdout=${out.trim().length}c${passed ? ' ok' : ' fail'}` }
+  return { index, kind: check.kind, passed, detail: `exit=${timedOut ? 'TIMEOUT' : String(res.status)} stdout=${out.trim().length}c${passed ? ' ok'
+    : ' fail'}` }
 }
 
 export function gradeSandbox(fixture: EvalFixture, sandboxDir: string): FixtureGradeResult {
@@ -113,8 +115,8 @@ export function buildArmPrompt(
 }
 
 export function runAblation(opts: {
-  root?: string; fixtureIds?: readonly string[]; arms?: readonly AblationArm[]
-  tokenBudget?: number; runner: ArmRunner; recordReceipts?: boolean; stateDir?: string
+  root?: string; fixtureIds?: readonly string[] | undefined; arms?: readonly AblationArm[]
+  tokenBudget?: number; runner: ArmRunner; recordReceipts?: boolean; stateDir?: string | undefined
 }): AblationReport {
   const root = opts.root ?? ROOT, suite = loadEvalSuite(root), catalog = loadPromptsCatalog(root)
   const arms: readonly AblationArm[] = opts.arms?.length ? opts.arms : ['bare', 'composed', 'budgeted']
@@ -132,7 +134,7 @@ export function runAblation(opts: {
   try {
     // Interleave arms per fixture to prevent order/drift bias (blinded-eval).
     for (let fi = 0; fi < fixtures.length; fi++) {
-      const fx = fixtures[fi]
+      const fx = must(fixtures[fi])
       for (const arm of arms) {
         const sandboxDir = materializeSandbox(fx, join(workRoot, `r${fi}-${arm}`))
         const promptSpec = buildArmPrompt(catalog, fx, arm, tokenBudget)
@@ -157,11 +159,12 @@ export function runAblation(opts: {
     const passes = rows.filter((r) => r.passed).length, n = rows.length || 1
     const avgP = Math.round(rows.reduce((s, r) => s + r.promptTokens, 0) / n)
     const avgO = Math.round(rows.reduce((s, r) => s + r.outputTokens, 0) / n)
-    return { arm, trials: rows.length, passes, passRate: +(passes / n).toFixed(3), avgPromptTokens: avgP, avgOutputTokens: avgO, avgTotalTokens: avgP + avgO, deltaPassRateVsBare: null }
+    return { arm, trials: rows.length, passes, passRate: Number((passes / n).toFixed(3)), avgPromptTokens: avgP, avgOutputTokens: avgO,
+      avgTotalTokens: avgP + avgO, deltaPassRateVsBare: null }
   })
   const bare = summaries.find((s) => s.arm === 'bare')
   const finalArms = summaries.map((s) => ({
-    ...s, deltaPassRateVsBare: bare && s.arm !== 'bare' ? +(s.passRate - bare.passRate).toFixed(3) : null,
+    ...s, deltaPassRateVsBare: bare && s.arm !== 'bare' ? Number((s.passRate - bare.passRate).toFixed(3)) : null,
   }))
 
   let receiptsRecorded = 0
@@ -169,11 +172,11 @@ export function runAblation(opts: {
     for (const armSum of finalArms.filter((a) => a.arm !== 'bare')) {
       const byMission = new Map<string, ArmTrialOutcome[]>()
       for (const o of outcomes.filter((r) => r.arm === armSum.arm)) {
-        const mid = suite.byId.get(o.fixtureId)!.missionId
+        const mid = must(suite.byId.get(o.fixtureId)).missionId
         byMission.set(mid, [...(byMission.get(mid) ?? []), o])
       }
       for (const [missionId, rows] of byMission) {
-        const bareRows = outcomes.filter((o) => o.arm === 'bare' && suite.byId.get(o.fixtureId)!.missionId === missionId)
+        const bareRows = outcomes.filter((o) => o.arm === 'bare' && must(suite.byId.get(o.fixtureId)).missionId === missionId)
         const bareRate = bareRows.length ? bareRows.filter((r) => r.passed).length / bareRows.length : 0
         const treatRate = rows.filter((r) => r.passed).length / rows.length
         const deltaPp = Math.round((treatRate - bareRate) * 100)

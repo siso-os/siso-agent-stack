@@ -5,9 +5,12 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
-import { buildCastMenu, castScript } from '../src/forge/cast-core.ts'
-import { CAST_ABI_SCHEMA, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, readCastTelemetry, scrubbedEnv } from '../src/forge/forge-core.ts'
-import { forgeEvolve, forgeFromCi, forgeFromMcp, forgeFromTraces, forgeNew } from '../src/forge/meta-generators.ts'
+import { buildCastMenu, castScript } from '../src/forge/cast-dispatch.ts'
+import { CAST_ABI_SCHEMA, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, readCastTelemetry, scrubbedEnv } from '../src/forge/forge-abi.ts'
+import { forgeFromCi } from '../src/forge/from-ci.ts'
+import { forgeFromMcp } from '../src/forge/from-mcp.ts'
+import { forgeFromTraces } from '../src/forge/from-traces.ts'
+import { forgeEvolve, forgeNew } from '../src/forge/meta-generators.ts'
 import { appendTraceTap, pretoolNudge, readTraceTap } from '../src/forge/trace-tap.ts'
 import { cleanupTmp, mkTmp } from './helpers.ts'
 
@@ -63,7 +66,8 @@ test('forge from-traces compiles 3 passing traces into verified T0 cantrip and s
   const reg = join(dir, 'reg')
   const tracesPath = join(dir, 'traces.jsonl')
   const rows = [1, 2, 3].flatMap((r) => [
-    { runId: `run-${r}`, spell: 'syntax-check', seq: 0, kind: 'check', argv: ['node', '--check', `mod${r}.mjs`], exitCode: 0, passed: true, wallMs: 42000, tokens: 120000 },
+    { runId: `run-${r}`, spell: 'syntax-check', seq: 0, kind: 'check', argv: ['node', '--check', `mod${r}.mjs`], exitCode: 0, passed: true, wallMs: 42000,
+      tokens: 120000 },
     { runId: `run-${r}`, spell: 'syntax-check', seq: 1, kind: 'bash', command: 'rm -rf /tmp/x; id', exitCode: 0, passed: true },
   ])
   writeFileSync(tracesPath, `${rows.map((x) => JSON.stringify(x)).join('\n')}\n`)
@@ -140,9 +144,12 @@ test('forge from-mcp bakes MCP & OpenAPI tool descriptors into typed push-button
 
 test('forge evolve flags zombies & high-deopt scripts and --gc archives them with tombstones', () => {
   const reg = mkTmp('siso-forge-evolve-')
-  assert.equal(forgeNew({ id: 'healthy-btn', title: 'Healthy Button', inputs: { file: { type: 'path', required: true, allowAbsolute: false } }, cmdTemplate: 'node --check {{file}}', outDir: reg }).ok, true)
-  assert.equal(forgeNew({ id: 'zombie-btn', title: 'Zombie Button', inputs: { file: { type: 'path', required: true, allowAbsolute: false } }, cmdTemplate: 'node --check {{file}}', outDir: reg }).ok, true)
-  assert.equal(forgeNew({ id: 'deopt-btn', title: 'Deopt Button', inputs: { file: { type: 'path', required: true, allowAbsolute: false } }, cmdTemplate: 'node --check {{file}}', outDir: reg }).ok, true)
+  assert.equal(forgeNew({ id: 'healthy-btn', title: 'Healthy Button', inputs: { file: { type: 'path', required: true, allowAbsolute: false } },
+    cmdTemplate: 'node --check {{file}}', outDir: reg }).ok, true)
+  assert.equal(forgeNew({ id: 'zombie-btn', title: 'Zombie Button', inputs: { file: { type: 'path', required: true, allowAbsolute: false } },
+    cmdTemplate: 'node --check {{file}}', outDir: reg }).ok, true)
+  assert.equal(forgeNew({ id: 'deopt-btn', title: 'Deopt Button', inputs: { file: { type: 'path', required: true, allowAbsolute: false } },
+    cmdTemplate: 'node --check {{file}}', outDir: reg }).ok, true)
 
   castScript({ id: 'healthy-btn', registryDir: reg, args: ['--file', 'x.mjs', '--dry-run'] })
   castScript({ id: 'deopt-btn', registryDir: reg, args: ['--ood-1', '1'] })
@@ -154,7 +161,7 @@ test('forge evolve flags zombies & high-deopt scripts and --gc archives them wit
   assert.equal(audit.summary.highDeopt, 1)
 
   const gc = forgeEvolve({ registryDir: reg, gc: true })
-  assert.deepEqual(gc.summary.gcArchived.sort(), ['deopt-btn', 'zombie-btn'])
+  assert.deepEqual(gc.summary.gcArchived.toSorted(), ['deopt-btn', 'zombie-btn'])
   assert.equal(existsSync(join(reg, 'archive', 'zombie-btn', 'tombstone.json')), true)
   assert.equal(existsSync(join(reg, 'spells', 'zombie-btn')), false)
   assert.equal(existsSync(join(reg, 'spells', 'healthy-btn')), true)
@@ -206,9 +213,9 @@ test('siso-cast discovers and executes built-in sealed T0-cantrip spells out of 
   const menu = buildCastMenu(reg, { includeBuiltins: true })
   assert.ok(menu.count >= 6, `expected >=6 built-in T0 buttons, got ${menu.count}`)
   assert.equal(menu.withinTokenBudget, true)
-  const ids = menu.scripts.map((s) => s.id)
+  const ids = new Set(menu.scripts.map((s) => s.id))
   for (const expected of ['bin-sync', 'bullshit-detector', 'lounge-pulse', 'pr-preflight', 'repo-xray', 'stdout-diet']) {
-    assert.ok(ids.includes(expected), `missing built-in ${expected}`)
+    assert.ok(ids.has(expected), `missing built-in ${expected}`)
   }
   const res = castScript({ id: 'repo-xray', registryDir: reg, args: ['--repo', ROOT, '--json'], includeBuiltins: true })
   assert.equal(res.exitCode, 0, res.stderr)

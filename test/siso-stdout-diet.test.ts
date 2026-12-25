@@ -5,9 +5,10 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
-import { scrubbedEnv } from '../src/forge/forge-core.ts'
+import { scrubbedEnv } from '../src/forge/forge-abi.ts'
 import { runStdoutDiet } from '../src/stdout-diet.ts'
 import { cleanupTmp, mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 after(cleanupTmp)
 
@@ -31,7 +32,8 @@ test('stdout-diet passes small output untouched with no spill file and exit 0', 
 
 test('stdout-diet truncates >100KB failing output to <=4096B, preserves buried ERROR line, spills full log, propagates exit 1', () => {
   const spillDir = mkTmp('siso-diet-big-')
-  const script = 'for (let i = 1; i <= 5000; i++) { console.log(i === 4200 ? "ERROR: root_cause_at_4200" : `noise line ${i} abcdefghijklmnop`); } process.exitCode = 1;'
+  const script = 'for (let i = 1; i <= 5000; i++) { console.log(i === 4200 ? "ERROR: root_cause_at_4200" : `noise line ${i} abcdefghijklmnop`); } ' +
+    'process.exitCode = 1;'
   const rep = runStdoutDiet({ cmd: ['node', '-e', script], budgetBytes: 4096, spillDir })
   assert.equal(rep.ok, false)
   assert.equal(rep.exitCode, 1)
@@ -42,7 +44,7 @@ test('stdout-diet truncates >100KB failing output to <=4096B, preserves buried E
   assert.ok(rep.summary.includes('ERROR: root_cause_at_4200'), 'buried ERROR line must be preserved')
   assert.ok(rep.preservedErrorLines >= 1)
   assert.ok(rep.spillPath && existsSync(rep.spillPath))
-  assert.ok(readFileSync(rep.spillPath!, 'utf8').includes('ERROR: root_cause_at_4200'))
+  assert.ok(readFileSync(must(rep.spillPath), 'utf8').includes('ERROR: root_cause_at_4200'))
 })
 
 test('stdout-diet CLI supports --self-test, --dry-run, --schema, and --json', () => {
@@ -70,8 +72,8 @@ test('stdout-diet preserves valid parseable JSON via structural truncation when 
   assert.equal(rep.jsonStructural, true)
   assert.ok(rep.outputBytes <= 2048, `outputBytes=${rep.outputBytes}`)
   const parsed = JSON.parse(rep.summary) as { _truncated: boolean; _spillPath: string; data: { items: unknown[] } }
-  assert.equal(parsed._truncated, true)
-  assert.equal(parsed._spillPath, rep.spillPath)
+  assert.equal(parsed['_truncated'], true)
+  assert.equal(parsed['_spillPath'], rep.spillPath)
   assert.ok(Array.isArray(parsed.data.items) && parsed.data.items.length >= 2)
-  assert.ok(existsSync(rep.spillPath!))
+  assert.ok(existsSync(must(rep.spillPath)))
 })

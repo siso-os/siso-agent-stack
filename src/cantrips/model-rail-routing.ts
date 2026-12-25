@@ -4,8 +4,9 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ROOT } from '../brand.ts'
+import { asRecord, isRecord, isStringArray, parseJson } from '../parse-json.ts'
 
-export const RAIL_ROUTING_SCHEMA = 'siso.model-rail-routing/1'
+const RAIL_ROUTING_SCHEMA = 'siso.model-rail-routing/1'
 export type ModelRail = 'cheap-rail' | 'frontier' | 'cross-family'
 
 export interface RailRule {
@@ -46,11 +47,21 @@ export interface RailCheckResult {
 
 export const DEFAULT_POLICY_PATH = join(ROOT, 'profiles', 'model-rail-routing.json')
 
+const isRailRule = (v: unknown): v is RailRule => isRecord(v) && isStringArray(v['allowedTiers']) && isStringArray(v['allowedPreferredModelClasses'])
+  && isStringArray(v['forbiddenPreferredModelClasses']) && typeof v['allowProseSpells'] === 'boolean' && typeof v['maxPromptTokens'] === 'number'
+const isRoutingPolicy = (v: unknown): v is ModelRailRoutingPolicy => isRecord(v) && isRecord(v['rails'])
+  && isRailRule(v['rails']['cheap-rail']) && isRailRule(v['rails']['frontier']) && isStringArray(v['forbiddenUpstreamRepos'])
+
+export const isSpellRoutingManifest = (v: unknown): v is SpellRoutingManifest => isRecord(v) && typeof v['id'] === 'string' && typeof v['tier'] === 'string'
+  && isRecord(v['mana']) && typeof v['mana']['preferredModelClass'] === 'string'
+
 /** Load and validate profiles/model-rail-routing.json. */
 export function loadModelRailPolicy(policyPath: string = DEFAULT_POLICY_PATH): ModelRailRoutingPolicy {
-  const raw = JSON.parse(readFileSync(resolve(policyPath), 'utf8')) as ModelRailRoutingPolicy
-  if (raw.schema !== RAIL_ROUTING_SCHEMA) throw new Error(`unexpected routing schema: ${String(raw.schema)}`)
-  if (!raw.rails?.['cheap-rail'] || !raw.rails?.frontier) throw new Error('routing policy missing cheap-rail or frontier rules')
+  const raw = asRecord(parseJson(readFileSync(resolve(policyPath), 'utf8')))
+  if (raw['schema'] !== RAIL_ROUTING_SCHEMA) throw new Error(`unexpected routing schema: ${String(raw['schema'])}`)
+  const rails = asRecord(raw['rails'])
+  if (!rails['cheap-rail'] || !rails['frontier']) throw new Error('routing policy missing cheap-rail or frontier rules')
+  if (!isRoutingPolicy(raw)) throw new Error('routing policy rules are malformed')
   return raw
 }
 

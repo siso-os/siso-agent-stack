@@ -4,6 +4,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
+import { asRecord, tryParseJson } from './parse-json.ts'
 
 export interface SpellEntrypoint {
   readonly bin: string
@@ -21,32 +22,38 @@ export function validateEntrypoint(ep: unknown): { code: string; msg: string }[]
   const out: { code: string; msg: string }[] = []
   const bad = (msg: string) => out.push({ code: 'entrypoint', msg })
   if (typeof ep !== 'object' || ep === null || Array.isArray(ep)) return [{ code: 'entrypoint', msg: 'entrypoint must be a JSON object' }]
-  const o = ep as Record<string, unknown>
+  const o = asRecord(ep)
   for (const k of Object.keys(o)) if (!ENTRYPOINT_KEYS.has(k)) bad(`unknown entrypoint key "${k}"`)
-  if (o.kind !== 't0-cantrip') bad('entrypoint.kind must be "t0-cantrip"')
-  if (typeof o.bin !== 'string' || !o.bin) bad('entrypoint.bin must be a non-empty repo-relative path')
+  if (o['kind'] !== 't0-cantrip') bad('entrypoint.kind must be "t0-cantrip"')
+  if (typeof o['bin'] !== 'string' || !o['bin']) bad('entrypoint.bin must be a non-empty repo-relative path')
   else {
-    const b = o.bin
+    const b = o['bin']
     if (b.startsWith('/') || b.startsWith('~') || b.includes('\\') || b.split('/').includes('..') || SHELL_META_RE.test(b) || !SAFE_BIN_REL_RE.test(b)) {
       bad(`entrypoint.bin "${b}" must be a safe repo-relative path without "..", leading "/", or shell metacharacters`)
     }
   }
-  if (o.timeoutMs !== undefined && (typeof o.timeoutMs !== 'number' || !Number.isInteger(o.timeoutMs) || o.timeoutMs < 1 || o.timeoutMs > 60_000)) {
+  if (o['timeoutMs'] !== undefined && (typeof o['timeoutMs'] !== 'number' || !Number.isInteger(o['timeoutMs']) || o['timeoutMs'] < 1 || o['timeoutMs'] > 60_000)
+  ) {
     bad('entrypoint.timeoutMs must be an integer in 1..60000')
   }
-  if (o.abi !== undefined && (typeof o.abi !== 'string' || !o.abi)) bad('entrypoint.abi must be a non-empty string')
-  if (o.defaultArgs !== undefined) {
-    if (!Array.isArray(o.defaultArgs) || !o.defaultArgs.every((a) => typeof a === 'string' && !SHELL_META_RE.test(a))) {
+  if (o['abi'] !== undefined && (typeof o['abi'] !== 'string' || !o['abi'])) bad('entrypoint.abi must be a non-empty string')
+  if (o['defaultArgs'] !== undefined) {
+    if (!Array.isArray(o['defaultArgs']) || !o['defaultArgs'].every((a) => typeof a === 'string' && !SHELL_META_RE.test(a))) {
       bad('entrypoint.defaultArgs must be an array of safe strings')
     }
   }
   return out
 }
 
-/** Resolve entrypoint.bin strictly inside root, refusing path traversal and symlink escapes. */
-export function resolveSafeEntrypoint(root: string, ep: SpellEntrypoint): string {
+/** Narrow parsed JSON to an entrypoint, or throw every reason it is not one. */
+export function assertEntrypoint(ep: unknown): asserts ep is SpellEntrypoint {
   const errs = validateEntrypoint(ep)
   if (errs.length) throw new Error(errs.map((e) => e.msg).join('; '))
+}
+
+/** Resolve entrypoint.bin strictly inside root, refusing path traversal and symlink escapes. */
+export function resolveSafeEntrypoint(root: string, ep: SpellEntrypoint): string {
+  assertEntrypoint(ep)
   const absRoot = resolve(root)
   const absBin = resolve(absRoot, ep.bin)
   if (!absBin.startsWith(absRoot + sep)) throw new Error(`entrypoint.bin escapes spell root: ${ep.bin}`)
@@ -59,16 +66,16 @@ export function resolveSafeEntrypoint(root: string, ep: SpellEntrypoint): string
 
 function buildArgv(ep: SpellEntrypoint, args: Record<string, unknown>): string[] {
   const argv: string[] = [...(ep.defaultArgs ?? [])]
-  if (Array.isArray(args.argv)) {
-    for (const item of args.argv) {
+  if (Array.isArray(args['argv'])) {
+    for (const item of args['argv']) {
       if (typeof item !== 'string' || item.includes('\0')) throw new Error('args.argv must contain clean strings')
       argv.push(item)
     }
   } else {
-    if (Array.isArray(args.paths)) {
-      for (const p of args.paths) if (typeof p === 'string') argv.push(p)
-    } else if (typeof args.path === 'string') {
-      argv.push(args.path)
+    if (Array.isArray(args['paths'])) {
+      for (const p of args['paths']) if (typeof p === 'string') argv.push(p)
+    } else if (typeof args['path'] === 'string') {
+      argv.push(args['path'])
     }
     const skip = new Set(['argv', 'paths', 'path', 'cmd', 'cwd', 'proseOnly', 'timeoutMs'])
     for (const [k, v] of Object.entries(args)) {
@@ -79,8 +86,8 @@ function buildArgv(ep: SpellEntrypoint, args: Record<string, unknown>): string[]
       else if (typeof v === 'object') argv.push(flag, JSON.stringify(v))
       else argv.push(flag, String(v))
     }
-    if (Array.isArray(args.cmd) && args.cmd.length > 0) {
-      argv.push('--', ...args.cmd.map(String))
+    if (Array.isArray(args['cmd']) && args['cmd'].length > 0) {
+      argv.push('--', ...args['cmd'].map(String))
     }
   }
   const hasMeta = argv.includes('--schema') || argv.includes('--self-test') || argv.includes('--help')
@@ -117,29 +124,30 @@ export function executeEntrypoint(
   id: string,
   ep: SpellEntrypoint,
   args: Record<string, unknown>,
-  opts: { env?: NodeJS.ProcessEnv; fallbackSpellMd?: string } = {},
+  opts: { env?: NodeJS.ProcessEnv | undefined; fallbackSpellMd?: string } = {},
 ): EntrypointExecResult {
   const t0 = performance.now()
   const absBin = resolveSafeEntrypoint(root, ep)
   const argv = buildArgv(ep, args)
   const env: NodeJS.ProcessEnv = { ...(opts.env ?? process.env) }
-  if (!env.PATH && process.env.PATH) env.PATH = process.env.PATH
-  delete env.NODE_TEST_CONTEXT
-  const cwd = typeof args.cwd === 'string' && args.cwd ? resolve(args.cwd) : resolve(root)
-  const timeout = typeof args.timeoutMs === 'number' && Number.isInteger(args.timeoutMs) && args.timeoutMs > 0
-    ? Math.min(args.timeoutMs, 60_000)
+  if (!env['PATH'] && process.env['PATH']) env['PATH'] = process.env['PATH']
+  delete env['NODE_TEST_CONTEXT']
+  const cwd = typeof args['cwd'] === 'string' && args['cwd'] ? resolve(args['cwd']) : resolve(root)
+  const timeout = typeof args['timeoutMs'] === 'number' && Number.isInteger(args['timeoutMs']) && args['timeoutMs'] > 0
+    ? Math.min(args['timeoutMs'], 60_000)
     : (ep.timeoutMs ?? 15_000)
 
   const res = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', absBin, ...argv], {
     cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout, maxBuffer: 4 * 1024 * 1024,
   })
-  const wallMs = +(performance.now() - t0).toFixed(3)
+  const wallMs = Number((performance.now() - t0).toFixed(3))
   if (res.error) throw new Error(`entrypoint execution failed: ${res.error.message}`)
   const exitCode = res.status ?? 1
   const rawOut = String(res.stdout ?? '').trim()
   const stderr = String(res.stderr ?? '').trim()
   let parsed: unknown = rawOut
-  if (rawOut) { try { parsed = JSON.parse(rawOut) } catch { /* keep raw string */ } }
+  const json = rawOut ? tryParseJson(rawOut) : undefined
+  if (json !== undefined) parsed = json
 
   if (exitCode === 75) {
     return {

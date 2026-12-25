@@ -16,12 +16,12 @@ Every time a Spell is cast and reveals a real gap, scar, dead path, or sharper l
 Trigger `spell-evolve` ONLY when a cast produced at least ONE concrete observation:
 - **Broken reagent or stale path** (command failed, file moved, API changed).
 - **Repeated friction or scar** (agent wasted turns or hit a hidden trap not covered by the Spell).
-- **Higher-density law or shortcut** (found a deterministic CLI/AST check or sharper heuristic that cuts tokens >= 15% or prevents a failure class).
+- **Higher-density law or shortcut** (found a deterministic CLI/AST check or sharper heuristic that cuts tokens `>= 15%` or prevents a failure class).
 - **Cross-realm discovery** (a principle from a third domain transfers directly into this Spell or `superintelligence`).
 
 Hard fuse: `recursionDepth === 0`. A `spell-evolve` sub-agent may NEVER spawn another `spell-evolve` sub-agent.
 
-## 2. Emit Structured Observation (Main Agent — < 2 Seconds)
+## 2. Emit Structured Observation (Main Agent — `< 2 Seconds`)
 
 Append one evidence-only echo (never interrupt the primary task). A scalar proof pointer is mandatory: prose-only echoes exit 1 and are dropped by the steward.
 

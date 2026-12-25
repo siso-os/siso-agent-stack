@@ -1,10 +1,13 @@
 // src/ci-stall-hooks.ts — Idempotent, fail-closed installer for SessionStart manual refresh + PreToolUse CI-stall guard hooks.
 // Preserves all existing settings/hooks across Claude settings.json and Codex hooks.json; refuses symlinks and corrupt JSON.
+import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, lstatSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
-import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK } from './forge/forge-core.ts'
+import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK } from './forge/forge-abi.ts'
 import { listSubdirs } from './field-manual-scan.ts'
+import { asRecord, parseJson } from './parse-json.ts'
+import { reportError } from './report-error.ts'
 
 export const REFRESH_HOOK_CMD = 'siso-field-manual --refresh-if-stale 3600 --quiet'
 export const STALL_HOOK_CMD = 'siso-ci-stall-guard --hook'
@@ -60,23 +63,23 @@ export function editHookConfig(
   remove: boolean,
   target: 'claude' | 'codex' = 'claude',
 ): { changed: boolean; next: Record<string, unknown> } {
-  const clone = JSON.parse(JSON.stringify(doc)) as Record<string, unknown>
-  const hooksObj = (clone.hooks && typeof clone.hooks === 'object' && !Array.isArray(clone.hooks)
-    ? clone.hooks
+  const clone = asRecord(parseJson(JSON.stringify(doc)))
+  const hooksObj = (clone['hooks'] && typeof clone['hooks'] === 'object' && !Array.isArray(clone['hooks'])
+    ? clone['hooks']
     : {}) as Record<string, unknown>
-  const sessionStart = Array.isArray(hooksObj.SessionStart) ? (hooksObj.SessionStart as HookGroup[]) : []
-  const preTool = Array.isArray(hooksObj.PreToolUse) ? (hooksObj.PreToolUse as HookGroup[]) : []
+  const sessionStart = Array.isArray(hooksObj['SessionStart']) ? (hooksObj['SessionStart'] as HookGroup[]) : []
+  const preTool = Array.isArray(hooksObj['PreToolUse']) ? (hooksObj['PreToolUse'] as HookGroup[]) : []
   let changed = false
 
   if (remove) {
     const s = stripCmd(sessionStart, REFRESH_HOOK_CMD)
     const p = stripCmd(preTool, STALL_HOOK_CMD)
-    if (s.removed) { hooksObj.SessionStart = s.next; changed = true }
-    if (p.removed) { hooksObj.PreToolUse = p.next; changed = true }
+    if (s.removed) { hooksObj['SessionStart'] = s.next; changed = true }
+    if (p.removed) { hooksObj['PreToolUse'] = p.next; changed = true }
   } else {
     if (!hasCmd(sessionStart, REFRESH_HOOK_CMD)) {
       sessionStart.push({ hooks: [{ type: 'command', command: REFRESH_HOOK_CMD, timeout: 5 }] })
-      hooksObj.SessionStart = sessionStart
+      hooksObj['SessionStart'] = sessionStart
       changed = true
     }
     const want: HookGroup[] = target === 'codex'
@@ -90,11 +93,11 @@ export function editHookConfig(
     // no `if`) differs from `want`, so it is replaced. A shared group is left to stripCmd, which keeps the other hooks.
     if (JSON.stringify(have) !== JSON.stringify(want)) {
       const p = stripCmd(preTool, STALL_HOOK_CMD)
-      hooksObj.PreToolUse = [...p.next, ...want]
+      hooksObj['PreToolUse'] = [...p.next, ...want]
       changed = true
     }
   }
-  if (changed) clone.hooks = hooksObj
+  if (changed) clone['hooks'] = hooksObj
   return { changed, next: clone }
 }
 
@@ -114,11 +117,11 @@ export function discoverHookTargets(homeDir: string = homedir()): string[] {
       if (existsSync(p)) out.add(p)
     }
   }
-  return [...out].sort()
+  return [...out].toSorted()
 }
 
 function atomicWriteMode(target: string, content: string, mode: number): void {
-  const tmp = `${target}.siso-hook-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}.tmp`
+  const tmp = `${target}.siso-hook-${process.pid}-${Date.now()}-${randomBytes(3).toString('hex')}.tmp`
   let fd: number | null = null
   try {
     fd = openSync(tmp, 'wx', mode)
@@ -128,14 +131,14 @@ function atomicWriteMode(target: string, content: string, mode: number): void {
     fd = null
     renameSync(tmp, target)
   } catch (e) {
-    if (fd !== null) { try { closeSync(fd) } catch { /* ignore */ } }
-    try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
+    if (fd !== null) { try { closeSync(fd) } catch (closeError) { reportError(`close ${tmp}`, closeError) } }
+    try { rmSync(tmp, { force: true }) } catch (cleanupError) { reportError(`remove ${tmp}`, cleanupError) }
     throw e
   }
 }
 
 export function syncStallHooks(opts: {
-  readonly homeDir?: string
+  readonly homeDir?: string | undefined
   readonly targets?: readonly string[]
   readonly mode: 'apply' | 'dry-run' | 'check' | 'remove'
 }): HookSyncReport {
@@ -164,7 +167,7 @@ export function syncStallHooks(opts: {
     }
     let parsed: unknown
     try {
-      parsed = JSON.parse(readFileSync(target, 'utf8'))
+      parsed = parseJson(readFileSync(target, 'utf8'))
     } catch (e) {
       actions.push({ path: target, kind: 'refused', applied: false, reason: `invalid JSON: ${(e as Error).message}` })
       refused++
@@ -196,7 +199,7 @@ export function syncStallHooks(opts: {
     mode: opts.mode,
     counts: { total: targets.length, changed, unchanged, refused, skipped },
     actions,
-    wallMs: +(performance.now() - t0).toFixed(3),
+    wallMs: Number((performance.now() - t0).toFixed(3)),
     tokens: 0,
     costUsd: 0,
   }

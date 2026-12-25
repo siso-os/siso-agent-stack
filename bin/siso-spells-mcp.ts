@@ -5,12 +5,13 @@
 // Env: SISO_SPELL_ROOTS, SISO_WORLD_SPELLBOOK_DIR, SISO_GQ_ATLAS_DIR, SISO_BEDROCK_DIR, SISO_SPELLS_STATE_DIR.
 import { createInterface } from 'node:readline'
 import { RPC, TOOLS, handleMessage } from '../src/spells-mcp.ts'
+import { parseJson } from '../src/parse-json.ts'
 
 export async function serve(input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stdout): Promise<void> {
   for await (const line of createInterface({ input, crlfDelay: Infinity })) {
     if (line.trim() === '') continue
     let msg: unknown
-    try { msg = JSON.parse(line) } catch {
+    try { msg = parseJson(line) } catch {
       output.write(`${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: RPC.parse, message: 'parse error' } })}\n`)
       continue
     }

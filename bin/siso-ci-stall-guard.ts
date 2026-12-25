@@ -14,7 +14,7 @@ if (asHook && !/gh(?:\s|\\)|watch_pull_request/.test(hookInput)) process.exit(0)
 
 const { detectGitHubRepo, evaluateCiStall, runPreToolHook } = await import('../src/ci-stall-guard.ts')
 const { syncStallHooks } = await import('../src/ci-stall-hooks.ts')
-const { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } = await import('../src/forge/forge-core.ts')
+const { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } = await import('../src/forge/forge-abi.ts')
 
 function readStdin(): string {
   try { return readFileSync(0, 'utf8') } catch { return '' }
@@ -68,7 +68,7 @@ function runBuiltinSelfTest(): number {
     process.stdout.write(`${JSON.stringify({
       schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? 0 : 1, stalled: ev.stalled,
       redirected: Boolean(hookOut), noopQuiet: noopOut === null, hooksVerified: inst.ok && chk.ok && rem.ok,
-      wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+      wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
     })}\n`)
     return ok ? EXIT_OK : EXIT_FAIL
   } finally {
@@ -94,7 +94,7 @@ export function main(argv: readonly string[]): number {
   const targets: string[] = []
 
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--json') { wantJson = true; continue }
     if (a === '--install-hooks') { installHooks = true; continue }
     if (a === '--check-hooks') { checkHooks = true; continue }
@@ -121,7 +121,8 @@ export function main(argv: readonly string[]): number {
     if (wantJson) process.stdout.write(`${JSON.stringify(rep)}\n`)
     else {
       for (const a of rep.actions) process.stdout.write(`${a.kind.padEnd(13)} ${a.path}${a.reason ? ` (${a.reason})` : ''}\n`)
-      process.stdout.write(`hooks (${rep.mode}): changed=${rep.counts.changed} unchanged=${rep.counts.unchanged} refused=${rep.counts.refused} skipped=${rep.counts.skipped}\n`)
+      process.stdout.write(`hooks (${rep.mode}): changed=${rep.counts.changed} unchanged=${rep.counts.unchanged} refused=${rep.counts.refused} skipped=${rep
+        .counts.skipped}\n`)
     }
     return rep.exitCode
   }

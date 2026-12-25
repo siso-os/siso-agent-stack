@@ -35,7 +35,7 @@ export function snapshot(dir: string): string[] {
     if (st.isSymbolicLink()) entries.push(`${rel} -> ${readlinkSync(path)}`)
     else if (st.isDirectory()) {
       entries.push(`${rel}/`)
-      for (const name of readdirSync(path).sort()) visit(join(rel, name))
+      for (const name of readdirSync(path).toSorted()) visit(join(rel, name))
     } else entries.push(`${rel} ${sha256(readFileSync(path))}`)
   }
   visit('')
@@ -65,7 +65,7 @@ export function fixture(t: TestContext, mode: Mode, rel = OLD) {
 export function failReceipt(t: TestContext, target: string, beforeFailure: () => void, run: () => void) {
   const path = join(realpathSync(target), RECEIPT)
   const original = fs.renameSync
-  const rename = t.mock.method(fs, 'renameSync', (from, to) => {
+  const rename = t.mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
     if (to === path) {
       beforeFailure()
       throw new Error('simulated receipt failure')

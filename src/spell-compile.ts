@@ -1,37 +1,46 @@
 // SISO Spells 2.0 compiler: project spells/<id>/SPELL.md as zero-copy symlinks into runtime skill folders.
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { DEFAULT_TARGETS, LOCK_SCHEMA, TARGET_DIRS, lockRelFor, loadSpellbook, sha256, type Finding, type Obj, type Spellbook, type TargetName } from './spell-core.ts'
+import { DEFAULT_TARGETS, LOCK_SCHEMA, TARGET_DIRS, lockRelFor, loadSpellbook, sha256, type Finding, type Obj, type Spellbook,
+  type TargetName } from './spell-verify.ts'
 import { asBook, verifyCatalog } from './spell-grimoire.ts'
+import { asRecord, parseJson } from './parse-json.ts'
 
 // ---------------------------------------------------------------- compiler
 export type Action = { op: 'link' | 'relink' | 'keep' | 'remove' | 'lock' | 'conflict' | 'drift'; path: string; why?: string }
 export type CompileResult = { actions: Action[]; findings: Finding[]; lock: Obj; ok: boolean }
-export type CompileOptions = { source: string; target: string; targets?: TargetName[]; dryRun?: boolean; check?: boolean; today?: string; grimoire?: string; lockName?: string; legacyLock?: boolean }
+export type CompileOptions = { source: string; target: string; targets?: TargetName[]; dryRun?: boolean; check?: boolean; today?: string | undefined;
+  grimoire?: string | undefined; lockName?: string | undefined; legacyLock?: boolean }
 
 const isLink = (p: string) => { try { return lstatSync(p).isSymbolicLink() } catch { return false } }
 /** A relative symlink resolves against the REAL directory holding it, so a symlinked runtime folder needs its realpath as the base. */
 const realBase = (dir: string) => { try { return isLink(dir) ? realpathSync(dir) : dir } catch { return dir } }
 
-export function buildLock(source: string, target: string, ids: string[], targets: TargetName[], book: Spellbook): Obj {
+export function buildLock(source: string, ids: string[], targets: TargetName[], book: Spellbook): Obj {
   return {
     schema: LOCK_SCHEMA,
     spellbook: book.id,
-    targets: [...targets].sort(),
+    targets: [...targets].toSorted(),
     spells: ids.map((id) => {
-      const m = JSON.parse(readFileSync(join(source, 'spells', id, 'spell.json'), 'utf8')) as Obj
+      const m = asRecord(parseJson(readFileSync(join(source, 'spells', id, 'spell.json'), 'utf8')))
       return {
-        id, version: m.version, spellSha256: sha256(readFileSync(join(source, 'spells', id, 'SPELL.md'))),
-        links: targets.map((t) => `${TARGET_DIRS[t]}/${id}/SKILL.md`).sort(),
+        id, version: m['version'], spellSha256: sha256(readFileSync(join(source, 'spells', id, 'SPELL.md'))),
+        links: targets.map((t) => `${TARGET_DIRS[t]}/${id}/SKILL.md`).toSorted(),
       }
     }),
   }
+}
+function lockedIds(lock: unknown): string[] {
+  const spells = asRecord(lock)['spells']
+  if (!Array.isArray(spells)) throw new TypeError('lock has no spells array')
+  return spells.map((s) => String(asRecord(s)['id']))
 }
 const lockText = (lock: Obj) => `${JSON.stringify(lock, null, 2)}\n`
 
 /**
  * Project spells/<id>/SPELL.md into <target>/<runtime>/<id>/SKILL.md as relative symlinks (zero copy: one canonical file).
- * Never overwrites a real file or a foreign link; refuses an invalid catalog. `grimoire` compiles one role bundle instead of spellbook.json. `check` only reports drift.
+ * Never overwrites a real file or a foreign link; refuses an invalid catalog. `grimoire` compiles one role bundle instead of spellbook.json. `check` only
+ * reports drift.
  */
 export function compileSpells(opts: CompileOptions): CompileResult {
   const source = resolve(opts.source), target = resolve(opts.target)
@@ -43,18 +52,19 @@ export function compileSpells(opts: CompileOptions): CompileResult {
   if (opts.grimoire !== undefined) {
     const g = rep.grimoires.find((x) => x.id === opts.grimoire)
     if (g) book = asBook(g)
-    else findings.push({ spell: 'compile', code: 'grimoire', msg: `no grimoire "${opts.grimoire}"; have: ${rep.grimoires.map((x) => x.id).join(', ') || 'none'}` })
+    else findings.push({ spell: 'compile', code: 'grimoire',
+      msg: `no grimoire "${opts.grimoire}"; have: ${rep.grimoires.map((x) => x.id).join(', ') || 'none'}` })
   }
   if (findings.length) return { actions, findings, lock: {}, ok: false }
-  const ids = [...book.spells].sort()
-  const lock = buildLock(source, target, ids, targets, book)
+  const ids = [...book.spells].toSorted()
+  const lock = buildLock(source, ids, targets, book)
   const LOCK_REL = lockRelFor(source, { lockName: opts.lockName, legacy: opts.legacyLock })
   const lockPath = join(target, LOCK_REL)
   const bad = (code: string, msg: string, spell = 'compile') => findings.push({ spell, code, msg })
 
   let prevIds: string[] = []
   if (existsSync(lockPath)) {
-    try { prevIds = ((JSON.parse(readFileSync(lockPath, 'utf8')) as Obj).spells as { id: string }[]).map((s) => s.id) } catch { bad('lock', `${LOCK_REL} is not valid JSON; delete it to rebuild`) }
+    try { prevIds = lockedIds(parseJson(readFileSync(lockPath, 'utf8'))) } catch { bad('lock', `${LOCK_REL} is not valid JSON; delete it to rebuild`) }
   }
   const mutate = !opts.dryRun && !opts.check
   for (const t of targets) {
@@ -89,7 +99,7 @@ export function compileSpells(opts: CompileOptions): CompileResult {
       if (!isLink(link)) continue
       const rel = relative(target, link)
       actions.push({ op: opts.check ? 'drift' : 'remove', path: rel, why: 'spell left the spellbook' })
-      if (mutate) { rmSync(link); try { rmSync(dirname(link)) } catch { /* directory has other files; leave it */ } }
+      if (mutate) rmSync(link)
     }
   }
   const text = lockText(lock)

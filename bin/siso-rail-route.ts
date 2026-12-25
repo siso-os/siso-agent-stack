@@ -6,13 +6,12 @@ import { join, resolve } from 'node:path'
 import { ROOT } from '../src/brand.ts'
 import {
   checkSpellRailCompatibility,
-  classifyModelRail,
   DEFAULT_POLICY_PATH,
   filterSpellsForModel,
   loadModelRailPolicy,
-  type SpellRoutingManifest,
-} from '../src/cantrips/model-rail-routing.ts'
-import { listSpellIds } from '../src/spell-core.ts'
+  type SpellRoutingManifest, isSpellRoutingManifest } from '../src/cantrips/model-rail-routing.ts'
+import { listSpellIds } from '../src/spell-verify.ts'
+import { parseJson } from '../src/parse-json.ts'
 
 const USAGE = {
   schema: 'siso.cast-abi/1', ok: true, id: 'siso-rail-route', tier: 'T0-cantrip', tokens: 0, costUsd: 0,
@@ -26,7 +25,9 @@ const USAGE = {
 function loadManifest(source: string, id: string): SpellRoutingManifest | null {
   const p = join(resolve(source), 'spells', id, 'spell.json')
   if (!existsSync(p)) return null
-  return JSON.parse(readFileSync(p, 'utf8')) as SpellRoutingManifest
+  const manifest = parseJson(readFileSync(p, 'utf8'))
+  if (!isSpellRoutingManifest(manifest)) throw new Error(`${p}: not a spell routing manifest (id, tier, mana.preferredModelClass)`)
+  return manifest
 }
 
 function runBuiltinSelfTest(): number {
@@ -42,7 +43,8 @@ function runBuiltinSelfTest(): number {
   const allowedCantripOnCheap = checkSpellRailCompatibility(bs, 'claude-haiku-5-5', policy).allowed
   const allowedOnFrontier = checkSpellRailCompatibility(si, 'gemini-4-neon', policy).allowed
   const ok = blockedOnCheap && allowedCantripOnCheap && allowedOnFrontier
-  process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok, exitCode: ok ? 0 : 1, blockedOnCheap, allowedCantripOnCheap, allowedOnFrontier, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 })}\n`)
+  process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok, exitCode: ok ? 0 : 1, blockedOnCheap, allowedCantripOnCheap, allowedOnFrontier,
+    wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0 })}\n`)
   return ok ? 0 : 1
 }
 
@@ -54,7 +56,7 @@ export function main(argv: string[]): number {
   if (argv.includes('--self-test')) return runBuiltinSelfTest()
   let model = '', spell = '', all = false, source = ROOT, policyPath = DEFAULT_POLICY_PATH
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--json') continue
     if (a === '--all') { all = true; continue }
     if (a === '--model') model = argv[++i] ?? ''
@@ -64,14 +66,17 @@ export function main(argv: string[]): number {
     else { console.error(`siso-rail-route: unknown arg ${a}`); return 2 }
   }
   if (!model || (!spell && !all)) {
-    process.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, reason: 'required: --model <name> and (--spell <id> | --all)', tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, reason: 'required: --model <name> and (--spell <id> | --all)', tokens: 0, costUsd: 0 })}\n`
+    )
     return 2
   }
   const policy = loadModelRailPolicy(policyPath)
   if (all) {
     const manifests = listSpellIds(source).map((id) => loadManifest(source, id)).filter((m): m is SpellRoutingManifest => m !== null)
     const res = filterSpellsForModel(manifests, model, policy)
-    process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok: true, model, rail: res.rail, allowedCount: res.allowed.length, blockedCount: res.blocked.length, allowed: res.allowed.map((r) => r.spellId), blocked: res.blocked.map((r) => ({ id: r.spellId, reason: r.reason })), tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok: true, model, rail: res.rail, allowedCount: res.allowed.length,
+      blockedCount: res.blocked.length, allowed: res.allowed.map((r) => r.spellId), blocked: res.blocked.map((r) => ({ id: r.spellId, reason: r.reason })),
+        tokens: 0, costUsd: 0 })}\n`)
     return 0
   }
   const m = loadManifest(source, spell)
@@ -80,7 +85,7 @@ export function main(argv: string[]): number {
     return 2
   }
   const res = checkSpellRailCompatibility(m, model, policy)
-  process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok: res.allowed, exitCode: res.allowed ? 0 : 1, rail: classifyModelRail(model, policy), ...res, tokens: 0, costUsd: 0 })}\n`)
+  process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok: res.allowed, exitCode: res.allowed ? 0 : 1, ...res, tokens: 0, costUsd: 0 })}\n`)
   return res.allowed ? 0 : 1
 }
 

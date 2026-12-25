@@ -6,7 +6,10 @@ import { scanText } from './bullshit-detector.ts'
 import { listRepoFiles } from './familiar-membrane.ts'
 import type { FamiliarPolicy } from './familiar-policy.ts'
 import { measureHeadroom, runGit, shellQuote } from './familiar-preflight.ts'
-import { probeControlObjectives, probeGithubIssues, probeVerifyFailures, type ProbeExec, type RawCandidate } from './familiar-probes.ts'
+import { effortTenths, probeControlObjectives, probeGithubIssues, probeVerifyFailures, type ProbeExec, type RawCandidate } from './familiar-probes.ts'
+import { asRecord, parseJson, tryParseJson } from './parse-json.ts'
+import { reportError } from './report-error.ts'
+import { must } from './must.ts'
 
 export const PR_OUTCOMES_REL = '.familiar/pr-outcomes.jsonl'
 export const CUSTOM_OBJECTIVES_REL = '.familiar/objectives.json'
@@ -45,7 +48,7 @@ export type RadarResult = {
   quietReason: string | null
 }
 
-const hasControlChars = (s: string) => /[\x00-\x1f\x7f]/.test(s)
+const hasControlChars = (s: string) => /\p{Cc}/u.test(s)
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
 export function loadPrOutcomes(repoDir: string): PrOutcome[] {
@@ -54,13 +57,12 @@ export function loadPrOutcomes(repoDir: string): PrOutcome[] {
   const out: PrOutcome[] = []
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     if (!line.trim()) continue
-    try {
-      const row = JSON.parse(line) as Partial<PrOutcome>
-      if (row && typeof row === 'object' && typeof row.category === 'string' && typeof row.dir === 'string' &&
-          (row.outcome === 'merged' || row.outcome === 'closed') && typeof row.prUrl === 'string') {
-        out.push({ ts: String(row.ts ?? ''), prUrl: row.prUrl, category: row.category, dir: row.dir, outcome: row.outcome })
-      }
-    } catch { /* skip corrupt line */ }
+    // A corrupt line parses to undefined and is skipped.
+    const row = asRecord(tryParseJson(line))
+    const { category, dir, outcome, prUrl } = row
+    if (typeof category === 'string' && typeof dir === 'string' && (outcome === 'merged' || outcome === 'closed') && typeof prUrl === 'string') {
+      out.push({ ts: String(row['ts'] ?? ''), prUrl, category, dir, outcome })
+    }
   }
   return out
 }
@@ -98,10 +100,8 @@ export function mergeProbability(outcomes: readonly PrOutcome[], category: strin
   return Math.round(((1 + merged) / (3 + total)) * 1000) / 1000
 }
 
-type CustomObjectiveSpec = { id: string; title: string; dir?: string; files?: string[]; redCmd: string; impact?: number; estCost?: number }
-
 export type ScanObjectivesOptions = {
-  minEmv?: number
+  minEmv?: number | undefined
   lookbackDays?: number
   runVerifyProbe?: boolean
   includeGhIssues?: boolean
@@ -157,7 +157,7 @@ export function scanObjectives(repoDir: string, policy: FamiliarPolicy, opts: Sc
           title: wantsTest
             ? `Add regression test (or ScarVaccine) for fix ${sha}: ${subject.slice(0, 60)}`
             : `Draft ScarVaccine ${vaccineRel} for fix ${sha}: ${subject.slice(0, 64)}`,
-          dir: dirname(codeFiles[0]), files: wantsTest ? [...codeFiles.slice(0, 4)] : [vaccineRel, ...codeFiles.slice(0, 4)],
+          dir: dirname(must(codeFiles[0])), files: wantsTest ? codeFiles.slice(0, 4) : [vaccineRel, ...codeFiles.slice(0, 4)],
           redCmd: wantsTest ? (policy.verifyCmds[0] ?? 'npm test') : `node ${familiarBin} vaccine-check ${shellQuote(vaccineRel)} --json`,
           impact: 7, estCost: 3, reviewPenalty: 1.25,
           evidence: `commit ${sha} modified ${codeFiles.join(', ')} with 0 test files`,
@@ -176,7 +176,7 @@ export function scanObjectives(repoDir: string, policy: FamiliarPolicy, opts: Sc
           title: `Clean ${findings.length} bullshit-detector finding(s) in ${rel}`,
           dir: rel.includes('/') ? dirname(rel) : '.', files: [rel],
           redCmd: `node ${bsBin} ${shellQuote(rel)}`,
-          impact: 4, estCost: 1.5, reviewPenalty: 1.4,
+          impact: 4, estCost: effortTenths(15), reviewPenalty: 1.4,
           evidence: findings.slice(0, 3).map((f) => `L${f.line}:${f.rule}:${f.match}`).join('; '),
         })
       }
@@ -200,25 +200,26 @@ export function scanObjectives(repoDir: string, policy: FamiliarPolicy, opts: Sc
   const customPath = join(root, CUSTOM_OBJECTIVES_REL)
   if (existsSync(customPath) && !lstatSync(customPath).isSymbolicLink()) {
     try {
-      const parsed = JSON.parse(readFileSync(customPath, 'utf8')) as unknown
+      const parsed = parseJson(readFileSync(customPath, 'utf8'))
       if (Array.isArray(parsed)) {
-        for (const item of parsed as CustomObjectiveSpec[]) {
-          if (item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() &&
-              typeof item.title === 'string' && item.title.trim() && typeof item.redCmd === 'string' &&
-              item.redCmd.trim() && !hasControlChars(item.redCmd)) {
+        for (const entry of parsed) {
+          const item = asRecord(entry)
+          if (typeof item['id'] === 'string' && item['id'].trim() &&
+              typeof item['title'] === 'string' && item['title'].trim() && typeof item['redCmd'] === 'string' &&
+              item['redCmd'].trim() && !hasControlChars(item['redCmd'])) {
             raw.push({
-              id: item.id.trim(), category: 'custom-objective', title: item.title.trim(),
-              dir: typeof item.dir === 'string' && item.dir.trim() ? item.dir.trim() : '.',
-              files: Array.isArray(item.files) ? item.files.filter((x): x is string => typeof x === 'string') : [],
-              redCmd: item.redCmd.trim(),
-              impact: typeof item.impact === 'number' && Number.isFinite(item.impact) ? clamp(item.impact, 0.1, 100) : 6,
-              estCost: typeof item.estCost === 'number' && Number.isFinite(item.estCost) ? clamp(item.estCost, 0.1, 100) : 3,
+              id: item['id'].trim(), category: 'custom-objective', title: item['title'].trim(),
+              dir: typeof item['dir'] === 'string' && item['dir'].trim() ? item['dir'].trim() : '.',
+              files: Array.isArray(item['files']) ? item['files'].filter((x): x is string => typeof x === 'string') : [],
+              redCmd: item['redCmd'].trim(),
+              impact: typeof item['impact'] === 'number' && Number.isFinite(item['impact']) ? clamp(item['impact'], 0.1, 100) : 6,
+              estCost: typeof item['estCost'] === 'number' && Number.isFinite(item['estCost']) ? clamp(item['estCost'], 0.1, 100) : 3,
               reviewPenalty: 1.2, evidence: `custom objective from ${CUSTOM_OBJECTIVES_REL}`,
             })
           }
         }
       }
-    } catch { /* ignore malformed custom file */ }
+    } catch (error) { reportError(`${CUSTOM_OBJECTIVES_REL} ignored`, error) }
   }
 
   const scored: ObjectiveCandidate[] = raw
@@ -228,7 +229,7 @@ export function scanObjectives(repoDir: string, policy: FamiliarPolicy, opts: Sc
       return { ...c, mergeProb, emv }
     })
     .filter((c) => Number.isFinite(c.emv))
-    .sort((a, b) => b.emv - a.emv || a.id.localeCompare(b.id))
+    .toSorted((a, b) => b.emv - a.emv || a.id.localeCompare(b.id))
 
   const top = scored[0] ?? null
   if (!top || top.emv < minEmv) {

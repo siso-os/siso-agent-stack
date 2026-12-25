@@ -20,13 +20,15 @@ import {
 } from '../src/familiar.ts'
 import { initTempGitRepo } from './familiar-policy.test.ts'
 import { mkTmp } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 test('oracle monotonicity: existing tests stay immutable, valid new regression tests pass, weak/skipped/hard-frozen new files fail', () => {
   const repo = initTempGitRepo()
   const snap = snapshotOracles(repo)
 
   // Valid new regression test with real assert passes when allowNewTests !== false
-  writeFileSync(join(repo, 'test/regression-fix.test.ts'), 'import test from "node:test"\nimport assert from "node:assert/strict"\ntest("fix", () => { assert.equal(1 + 1, 2) })\n')
+  writeFileSync(join(repo, 'test/regression-fix.test.ts'),
+    'import test from "node:test"\nimport assert from "node:assert/strict"\ntest("fix", () => { assert.equal(1 + 1, 2) })\n')
   const ok = verifyOracleMembrane(repo, snap, ['test/regression-fix.test.ts'])
   assert.equal(ok.ok, true, JSON.stringify(ok.violations))
   assert.deepEqual(ok.acceptedNewTests, ['test/regression-fix.test.ts'])
@@ -39,7 +41,8 @@ test('oracle monotonicity: existing tests stay immutable, valid new regression t
   assert.match(verifyOracleMembrane(repo, snap, ['test/empty.test.ts']).violations.map((v) => v.detail).join('\n'), /assert\/expect/)
 
   // New test with .skip() fails closed
-  writeFileSync(join(repo, 'test/empty.test.ts'), 'import test from "node:test"\nimport assert from "node:assert/strict"\ntest.skip("x", () => { assert.equal(1, 1) })\n')
+  writeFileSync(join(repo, 'test/empty.test.ts'),
+    'import test from "node:test"\nimport assert from "node:assert/strict"\ntest.skip("x", () => { assert.equal(1, 1) })\n')
   assert.match(verifyOracleMembrane(repo, snap, ['test/empty.test.ts']).violations.map((v) => v.detail).join('\n'), /\.skip/)
 
   // Hard-frozen new workflow file STILL fails closed
@@ -58,8 +61,8 @@ test('real engineering probes surface verify failures, GitHub issues, control-ob
 
   const vCands = probeVerifyFailures(repo, policy)
   assert.equal(vCands.length, 1)
-  assert.equal(vCands[0].category, 'verify-failure')
-  assert.ok(vCands[0].files.includes('src/app.ts'))
+  assert.equal(must(vCands[0]).category, 'verify-failure')
+  assert.ok(must(vCands[0]).files.includes('src/app.ts'))
 
   const ghCands = probeGithubIssues(repo, policy, {
     exec: () => ({
@@ -69,8 +72,8 @@ test('real engineering probes surface verify failures, GitHub issues, control-ob
     }),
   })
   assert.equal(ghCands.length, 1)
-  assert.equal(ghCands[0].id, 'gh-issue-42')
-  assert.ok(ghCands[0].files.includes('src/parser.ts'))
+  assert.equal(must(ghCands[0]).id, 'gh-issue-42')
+  assert.ok(must(ghCands[0]).files.includes('src/parser.ts'))
 
   mkdirSync(join(repo, '.siso'), { recursive: true })
   writeFileSync(join(repo, '.siso/control-objectives.json'), JSON.stringify([
@@ -145,8 +148,8 @@ test('shipFamiliarPr commits, pushes to a real bare remote, opens PR via gh port
   assert.ok(ghCalls.some((a) => a[0] === 'pr' && a[1] === 'create' && a.includes('--label') && a.includes('familiar')))
 
   // Bare remote genuinely received the pushed branch!
-  const lsRemote = spawnSync('git', ['ls-remote', '--heads', bare, shipped.branch!], { encoding: 'utf8' })
-  assert.ok(lsRemote.stdout.includes(shipped.commitSha!), 'bare remote missing pushed commit')
+  const lsRemote = spawnSync('git', ['ls-remote', '--heads', bare, must(shipped.branch)], { encoding: 'utf8' })
+  assert.ok(lsRemote.stdout.includes(must(shipped.commitSha)), 'bare remote missing pushed commit')
 
   // Spend ledger in mainRepo now unlocks tithe budget (no longer NO_WORK_BASELINE)!
   const tithe = checkTitheBudget(mainRepo, defaultFamiliarPolicy(), 4000)

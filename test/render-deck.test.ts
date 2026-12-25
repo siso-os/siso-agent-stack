@@ -6,6 +6,7 @@ import { CLIENTS, REFLEX_FONTS, ROOT, loadBrand, parseBrand } from '../src/brand
 import { LeakError } from '../src/leak.ts'
 import { renderDeck, validateBrief } from '../showcase/render-deck.ts'
 import { FICTIONAL_CREATOR, SAMPLES, creatorList } from './helpers.ts'
+import { must } from '../src/must.ts'
 
 const example = () => JSON.parse(readFileSync(join(ROOT, 'showcase/examples/acme-v3-stack.json'), 'utf8'))
 const acme = loadBrand('acme')
@@ -29,8 +30,8 @@ test('the phone frame previews the chosen card, self-contained and sandboxed', (
   const { fragment } = renderDeck(example(), acme)
   const srcdoc = fragment.match(/srcdoc="([^"]*)" sandbox=""/)
   assert.ok(srcdoc, 'phone srcdoc missing')
-  assert.match(srcdoc[1], /id=&quot;point-4&quot;/)
-  assert.match(srcdoc[1], /Point 4/)
+  assert.match(must(srcdoc[1]), /id=&quot;point-4&quot;/)
+  assert.match(must(srcdoc[1]), /Point 4/)
 })
 
 test('rendered decks hold the design bar: no slop patterns, no scripts, no network', () => {
@@ -46,8 +47,8 @@ test('rendered decks hold the design bar: no slop patterns, no scripts, no netwo
     assert.match(css, /prefers-reduced-motion:reduce/)
     const fams = css.match(/--display:([^;]+);--body:([^;]+);/)
     assert.ok(fams)
-    for (const stack of [fams[1], fams[2]]) {
-      const first = stack.split(',')[0].trim().replace(/"/g, '').toLowerCase()
+    for (const stack of [must(fams[1]), must(fams[2])]) {
+      const first = must(stack.split(',')[0]).trim().replace(/"/g, '').toLowerCase()
       assert.ok(!REFLEX_FONTS.includes(first), `${slug}: reflex font ${first}`)
     }
     assert.doesNotMatch(page, /\p{Extended_Pictographic}/u, `${slug}: emoji`)

@@ -5,8 +5,11 @@ import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
 import { DMI_KEY, loadPackets, loadSkills, parseFrontmatter, validateSkill, listPacketDirs, listSkillDirs, MAX_LINES } from '../src/skills.ts'
 import { SAMPLES, creatorList } from './helpers.ts'
+import { must } from '../src/must.ts'
 
-const EXPECTED = ['100x-roi', 'attack-premise', 'bedrock-hub', 'blinded-eval', 'code-search', 'correct', 'explain', 'first-principles', 'full-send', 'handover', 'output', 'poteto-engineering', 'showing-cool-demos', 'siso-audit-worker', 'siso-client-birth', 'siso-deep-shard-audit', 'siso-software-hub', 'siso-speed-audit', 'siso-ui-hub', 'ui-design-bar', 'unslop']
+const EXPECTED = ['100x-roi', 'attack-premise', 'bedrock-hub', 'blinded-eval', 'code-search', 'correct', 'explain', 'first-principles', 'full-send', 'handover',
+  'output', 'poteto-engineering', 'showing-cool-demos', 'siso-audit-worker', 'siso-client-birth', 'siso-deep-shard-audit', 'siso-software-hub',
+    'siso-speed-audit', 'siso-ui-hub', 'ui-design-bar', 'unslop']
 const EXPECTED_PACKETS = [
   'infra-client-credits-and-tiers',
   'infra-colab-gpu',
@@ -31,10 +34,10 @@ test('parseFrontmatter reads scalars, quoted strings, inline lists and block lis
   assert.equal(fm.body, 'body')
 })
 test('parseFrontmatter refuses a file without an opening ---', () => {
-  assert.match(parseFrontmatter('name: a\n').errors[0], /must start with ---/)
+  assert.match(must(parseFrontmatter('name: a\n').errors[0]), /must start with ---/)
 })
 test('parseFrontmatter refuses an unclosed block', () => {
-  assert.match(parseFrontmatter('---\nname: a\n').errors[0], /no closing ---/)
+  assert.match(must(parseFrontmatter('---\nname: a\n').errors[0]), /no closing ---/)
 })
 test('parseFrontmatter reports duplicate keys and unparsable lines', () => {
   const fm = parseFrontmatter('---\nname: a\nname: b\n???\n---\n')
@@ -81,7 +84,7 @@ for (const prefix of ['/Users/someone/work', '/home/someone/work', 'C:\\Users\\s
 for (const [kind, value] of Object.entries(SAMPLES)) {
   test(`the leak gate refuses ${kind} inside a skill, and never echoes it`, () => {
     const issues = validateSkill('demo', good('demo', `Note: ${value}\n`))
-    assert.ok(issues.some((i) => i.leak && /^privacy:/.test(i.msg)), `${kind} not caught`)
+    assert.ok(issues.some((i) => i.leak && i.msg.startsWith('privacy:')), `${kind} not caught`)
     assert.ok(issues.every((i) => !i.msg.includes(value)), `${kind} was echoed`)
   })
 }
@@ -103,8 +106,8 @@ for (const p of packets) {
   test(`packet/${p.name}: valid, 30-140 lines, 2+ triggers, ends with Done means, listed in bedrock-hub`, () => {
     assert.deepEqual(p.issues, [])
     assert.ok(p.lines >= 30 && p.lines <= 140, `${p.lines} lines`)
-    assert.equal(p.data.name, p.name)
-    assert.ok(Array.isArray(p.data.triggers) && p.data.triggers.length >= 2)
+    assert.equal(p.data['name'], p.name)
+    assert.ok(Array.isArray(p.data['triggers']) && p.data['triggers'].length >= 2)
     assert.match(p.text, /^## Done means$/m)
     assert.ok(readFileSync(join(ROOT, 'skills/bedrock-hub/SKILL.md'), 'utf8').includes(`packets/${p.name}/SKILL.md`))
   })
@@ -113,9 +116,9 @@ for (const s of skills) {
   test(`${s.name}: valid, with no issues`, () => assert.deepEqual(s.issues, []))
   test(`${s.name}: 50 to 140 lines`, () => assert.ok(s.lines >= 50 && s.lines <= 140, `${s.lines} lines`))
   test(`${s.name}: frontmatter name, description and 2+ triggers`, () => {
-    assert.equal(s.data.name, s.name)
-    assert.ok(typeof s.data.description === 'string' && s.data.description.length > 40)
-    assert.ok(Array.isArray(s.data.triggers) && s.data.triggers.length >= 2)
+    assert.equal(s.data['name'], s.name)
+    assert.ok(typeof s.data['description'] === 'string' && s.data['description'].length > 40)
+    assert.ok(Array.isArray(s.data['triggers']) && s.data['triggers'].length >= 2)
   })
   test(`${s.name}: ends with a "Done means" exit and holds no personal path`, () => {
     assert.match(s.text, /^## Done means$/m)
@@ -126,40 +129,41 @@ for (const s of skills) {
   })
 }
 test('first-principles carries the five steps, the five questions and the one-way door rule', () => {
-  const t = skills.find((s) => s.name === 'first-principles')!.text
-  for (const w of ['Question the requirement', 'Delete the part', 'Simplify', 'Speed up', 'Automate last', 'physical floor', 'one-way door', 'Simple is not easy']) {
+  const t = must(skills.find((s) => s.name === 'first-principles')).text
+  for (const w of ['Question the requirement', 'Delete the part', 'Simplify', 'Speed up', 'Automate last', 'physical floor', 'one-way door',
+    'Simple is not easy']) {
     assert.ok(t.includes(w), `missing "${w}"`)
   }
   assert.equal([...t.matchAll(/^\d\. \*\*.+\?\*\*/gm)].length, 5, 'five pre-flight questions')
 })
 test('poteto-engineering names seven numbered layers', () => {
-  const t = skills.find((s) => s.name === 'poteto-engineering')!.text
+  const t = must(skills.find((s) => s.name === 'poteto-engineering')).text
   const rows = [...t.matchAll(/^\| ([1-7]) \|/gm)].map((m) => m[1])
   assert.deepEqual(rows, ['1', '2', '3', '4', '5', '6', '7'])
 })
 test('100x-roi scores the five compounding axes', () => {
-  const t = skills.find((s) => s.name === '100x-roi')!.text
+  const t = must(skills.find((s) => s.name === '100x-roi')).text
   for (const axis of ['Tokens', 'Cycle speed', 'Abstractions', 'Reliability', 'Cash conversion']) assert.ok(t.includes(`| ${axis} |`), axis)
   assert.match(t, /1\.02x/)
 })
 test('showing-cool-demos wires brand.json, cyto-showcase, the design bar and both viewports', () => {
-  const t = skills.find((s) => s.name === 'showing-cool-demos')!.text
+  const t = must(skills.find((s) => s.name === 'showing-cool-demos')).text
   for (const w of ['clients/<client>/brand.json', 'bin/siso-showcase.ts', 'design-bar.md', '390 px', '1280 px', '7:1', 'One card, one point', 'unchecked']) {
     assert.ok(t.includes(w), `missing "${w}"`)
   }
   for (const kind of ['| Code |', '| Docs |', '| Tests |', '| UI |']) assert.ok(t.includes(kind), kind)
 })
 test('ui-design-bar fixes the contrast table, both viewports and the SVG rule', () => {
-  const t = skills.find((s) => s.name === 'ui-design-bar')!.text
+  const t = must(skills.find((s) => s.name === 'ui-design-bar')).text
   for (const w of ['7:1', '4.5:1', '3:1', '390 px', '1280 px', 'inline SVG', 'semantic', 'rhythm']) assert.ok(t.toLowerCase().includes(w.toLowerCase()), w)
 })
 test('siso-client-birth has five phases and a T3 receipt', () => {
-  const t = skills.find((s) => s.name === 'siso-client-birth')!.text
+  const t = must(skills.find((s) => s.name === 'siso-client-birth')).text
   assert.equal([...t.matchAll(/^## Phase \d/gm)].length, 5)
   for (const w of ['Postgres 16', 'birth-receipt.json', 'T3', 'drill data', 'bedrock']) assert.ok(t.includes(w), w)
 })
 test('code-search routes to rg, fd, ast-grep and git', () => {
-  const t = skills.find((s) => s.name === 'code-search')!.text
+  const t = must(skills.find((s) => s.name === 'code-search')).text
   for (const w of ['`rg', '`fd', '`ast-grep', 'git log -S']) assert.ok(t.includes(w), w)
 })
 

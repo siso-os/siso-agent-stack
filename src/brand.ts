@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanForLeaks, type ScanOptions } from './leak.ts'
+import { parseJson } from './parse-json.ts'
+import { must } from './must.ts'
 
 export type Palette = { bg: string; surface: string; fg: string; muted: string; accent: string; line: string }
 export type Brand = {
@@ -31,7 +33,7 @@ export const REFLEX_FONTS = [
   'inter', 'dm sans', 'dm serif display', 'dm serif text', 'outfit', 'plus jakarta sans', 'instrument sans',
   'instrument serif', 'roboto', 'arial', 'open sans', 'system-ui', '-apple-system',
 ]
-export const DEAD_TONE = ['modern', 'elegant', 'clean', 'sleek', 'innovative', 'cutting-edge', 'seamless']
+const DEAD_TONE = new Set(['modern', 'elegant', 'clean', 'sleek', 'innovative', 'cutting-edge', 'seamless'])
 
 const KEYS = ['slug', 'name', 'theme', 'colors', 'fonts', 'radius', 'audience', 'tone', 'do', 'dont', 'contact']
 const PALETTE_KEYS = ['bg', 'surface', 'fg', 'muted', 'accent', 'line']
@@ -39,7 +41,7 @@ const HEX = /^#[0-9a-f]{6}$/
 const PURE = new Set(['#000000', '#ffffff'])
 
 function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
   })
@@ -48,7 +50,7 @@ function luminance(hex: string): number {
 
 /** WCAG 2 contrast ratio between two #rrggbb colors. */
 export function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  const [hi = 0, lo = 0] = [luminance(a), luminance(b)].toSorted((x, y) => y - x)
   return (hi + 0.05) / (lo + 0.05)
 }
 
@@ -61,7 +63,7 @@ function strictKeys(where: string, v: Record<string, unknown>, keys: string[], e
 }
 
 function checkPalette(where: string, p: unknown, errors: string[]) {
-  if (!isObj(p)) return errors.push(`${where}: must be an object`)
+  if (!isObj(p)) { errors.push(`${where}: must be an object`); return }
   strictKeys(where, p, PALETTE_KEYS, errors)
   for (const k of PALETTE_KEYS) {
     const c = p[k]
@@ -85,54 +87,54 @@ export function validateBrand(v: unknown, scan: ScanOptions = {}): string[] {
   const errors: string[] = []
   if (!isObj(v)) return ['brand: must be a JSON object']
   strictKeys('brand', v, KEYS, errors)
-  if (typeof v.slug !== 'string' || !/^[a-z][a-z0-9-]{1,30}$/.test(v.slug)) errors.push('slug: lowercase a-z0-9-')
-  if (!isText(v.name, 40)) errors.push('name: 1-40 chars')
-  if (v.theme !== 'light' && v.theme !== 'dark') errors.push('theme: "light" or "dark", derived from audience context')
-  if (!isObj(v.colors)) errors.push('colors: must be an object')
+  if (typeof v['slug'] !== 'string' || !/^[a-z][a-z0-9-]{1,30}$/.test(v['slug'])) errors.push('slug: lowercase a-z0-9-')
+  if (!isText(v['name'], 40)) errors.push('name: 1-40 chars')
+  if (v['theme'] !== 'light' && v['theme'] !== 'dark') errors.push('theme: "light" or "dark", derived from audience context')
+  if (!isObj(v['colors'])) errors.push('colors: must be an object')
   else {
-    strictKeys('colors', v.colors, ['light', 'dark'], errors)
-    checkPalette('colors.light', v.colors.light, errors)
-    checkPalette('colors.dark', v.colors.dark, errors)
+    strictKeys('colors', v['colors'], ['light', 'dark'], errors)
+    checkPalette('colors.light', v['colors']['light'], errors)
+    checkPalette('colors.dark', v['colors']['dark'], errors)
   }
-  if (!isObj(v.fonts)) errors.push('fonts: must be an object')
+  if (!isObj(v['fonts'])) errors.push('fonts: must be an object')
   else {
-    strictKeys('fonts', v.fonts, ['display', 'body'], errors)
+    strictKeys('fonts', v['fonts'], ['display', 'body'], errors)
     for (const k of ['display', 'body'] as const) {
-      const stack = v.fonts[k]
+      const stack = v['fonts'][k]
       if (!isText(stack)) { errors.push(`fonts.${k}: a CSS font stack`); continue }
       const families = stack.split(',').map((f) => f.trim().replace(/^["']|["']$/g, '').toLowerCase())
-      if (REFLEX_FONTS.includes(families[0])) errors.push(`fonts.${k}: "${families[0]}" is a reflex font; look further`)
-      if (!/(serif|sans-serif|monospace)$/.test(families[families.length - 1])) {
+      if (REFLEX_FONTS.includes(must(families[0]))) errors.push(`fonts.${k}: "${families[0]}" is a reflex font; look further`)
+      if (!/(serif|sans-serif|monospace)$/.test(must(families[families.length - 1]))) {
         errors.push(`fonts.${k}: end the stack with a generic family`)
       }
       if (/[<>;{}\\']/.test(stack) || (stack.split('"').length - 1) % 2) {
         errors.push(`fonts.${k}: use plain names and paired double quotes only`)
       }
     }
-    if (isText(v.fonts.display) && v.fonts.display === v.fonts.body) errors.push('fonts: pair two families, not one')
+    if (isText(v['fonts']['display']) && v['fonts']['display'] === v['fonts']['body']) errors.push('fonts: pair two families, not one')
   }
-  if (typeof v.radius !== 'number' || !Number.isInteger(v.radius) || v.radius < 0 || v.radius > 24) {
+  if (typeof v['radius'] !== 'number' || !Number.isInteger(v['radius']) || v['radius'] < 0 || v['radius'] > 24) {
     errors.push('radius: integer px 0-24')
   }
-  if (!isObj(v.audience)) errors.push('audience: must be an object')
+  if (!isObj(v['audience'])) errors.push('audience: must be an object')
   else {
-    strictKeys('audience', v.audience, ['partner', 'context', 'locale'], errors)
-    if (!isText(v.audience.partner)) errors.push('audience.partner: a role, never a person')
-    if (!isText(v.audience.context)) errors.push('audience.context: when and where they read it')
-    if (typeof v.audience.locale !== 'string' || !/^[a-z]{2}(-[A-Z]{2})?$/.test(v.audience.locale)) {
+    strictKeys('audience', v['audience'], ['partner', 'context', 'locale'], errors)
+    if (!isText(v['audience']['partner'])) errors.push('audience.partner: a role, never a person')
+    if (!isText(v['audience']['context'])) errors.push('audience.context: when and where they read it')
+    if (typeof v['audience']['locale'] !== 'string' || !/^[a-z]{2}(-[A-Z]{2})?$/.test(v['audience']['locale'])) {
       errors.push('audience.locale: BCP 47, e.g. en or vi-VN')
     }
   }
-  if (!Array.isArray(v.tone) || v.tone.length !== 3 || !v.tone.every((t) => isText(t, 24))) {
+  if (!Array.isArray(v['tone']) || v['tone'].length !== 3 || !v['tone'].every((t) => isText(t, 24))) {
     errors.push('tone: exactly 3 words')
   } else {
-    for (const t of v.tone as string[]) if (DEAD_TONE.includes(t.toLowerCase())) errors.push(`tone: "${t}" is a dead word`)
+    for (const t of v['tone'] as string[]) if (DEAD_TONE.has(t.toLowerCase())) errors.push(`tone: "${t}" is a dead word`)
   }
   for (const k of ['do', 'dont'] as const) {
     const list = v[k]
     if (!Array.isArray(list) || list.length < 2 || !list.every((s) => isText(s, 160))) errors.push(`${k}: 2+ short rules`)
   }
-  if (!isText(v.contact, 80)) errors.push('contact: a generic role only')
+  if (!isText(v['contact'], 80)) errors.push('contact: a generic role only')
 
   for (const f of scanForLeaks(JSON.stringify(v), scan)) errors.push(`privacy: ${f.kind}/${f.rule} ${f.sample}`)
   return errors
@@ -146,7 +148,7 @@ export function parseBrand(v: unknown, scan: ScanOptions = {}): Brand {
 
 export function loadBrand(slug: string, scan: ScanOptions = {}): Brand {
   if (!(CLIENTS as readonly string[]).includes(slug)) throw new Error(`unknown brand "${slug}" (${CLIENTS.join('|')})`)
-  const brand = parseBrand(JSON.parse(readFileSync(join(ROOT, 'clients', slug, 'brand.json'), 'utf8')), scan)
+  const brand = parseBrand(parseJson(readFileSync(join(ROOT, 'clients', slug, 'brand.json'), 'utf8')), scan)
   if (brand.slug !== slug) throw new Error(`clients/${slug}/brand.json says slug "${brand.slug}"`)
   return brand
 }

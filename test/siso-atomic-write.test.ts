@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runAtomicWrite } from '../src/atomic-write.ts'
 import { ROOT } from '../src/brand.ts'
-import { scrubbedEnv } from '../src/forge/forge-core.ts'
+import { scrubbedEnv } from '../src/forge/forge-abi.ts'
 import { cleanupTmp, mkTmp } from './helpers.ts'
 
 after(cleanupTmp)

@@ -8,9 +8,13 @@ import { join } from 'node:path'
 import { ROOT } from '../src/brand.ts'
 import { scanText } from '../src/bullshit-detector.ts'
 import { scanForLeaks } from '../src/leak.ts'
-import { ROLES, composePrompt, loadPromptsCatalog, searchPrompts, verifyPromptsCatalog } from '../src/prompt-os.ts'
+import { BRICK_SLOTS, composePrompt, loadPromptsCatalog, searchPrompts, verifyPromptsCatalog } from '../src/prompt-os.ts'
+import { asRecord, parseJson, records } from '../src/parse-json.ts'
+import { mkTmp } from './helpers.ts'
 
 const CLI = join(ROOT, 'bin', 'siso-prompt.ts')
+// compose records usage; keep it out of whichever directory the tests are run from
+process.env['SISO_PROMPTS_STATE_DIR'] = mkTmp('siso-prompts-v2-usage-')
 const runCli = (args: string[]) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' })
 const PROMPTS_DIR = join(ROOT, 'prompts')
 const DEFAULT_CAP = 3600
@@ -45,9 +49,9 @@ test('v2 library ships 28+ missions and 50+ bricks with zero verify findings', (
   assert.ok(rep.bricks >= 50, `bricks ${rep.bricks}`)
   const cat = loadPromptsCatalog(ROOT)
   for (const id of V2_MISSIONS) assert.ok(cat.missionById.has(id), `missing v2 mission ${id}`)
-  const v2Bricks = v2PackFiles('bricks').flatMap((f) => JSON.parse(readFileSync(f, 'utf8')).bricks as { id: string; role: string }[])
+  const v2Bricks = v2PackFiles('bricks').flatMap((f) => records(asRecord(parseJson(readFileSync(f, 'utf8')))['bricks']))
   assert.ok(v2Bricks.length >= 14, `v2 bricks ${v2Bricks.length}`)
-  for (const role of ROLES) assert.ok(v2Bricks.some((b) => b.role === role), `v2 adds no ${role} brick`)
+  for (const slot of BRICK_SLOTS) assert.ok(v2Bricks.some((b) => b['role'] === slot), `v2 adds no ${slot} brick`)
 })
 
 test('every mission composes alone with zero conflicts, under the prompt-tax cap, with zero slop', () => {
@@ -61,8 +65,8 @@ test('every mission composes alone with zero conflicts, under the prompt-tax cap
     assert.equal(p.antiSlopFindings, 0, `${m.id} slop`)
     assert.deepEqual(scanText(p.prompt, m.id), [], `${m.id} detector findings`)
     assert.deepEqual(p.bricks.map((b) => b.id), [...m.bricks], `${m.id} lost a brick during compose`)
-    const roles = new Set(p.bricks.map((b) => b.role))
-    assert.ok(roles.has('objective') && roles.has('contract'), `${m.id} needs objective + contract`)
+    const slots = new Set(p.bricks.map((b) => b.role))
+    assert.ok(slots.has('objective') && slots.has('contract'), `${m.id} needs objective + contract`)
     assert.match(p.prompt, new RegExp(m.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   }
 })
@@ -92,7 +96,7 @@ test('the whole prompts/ tree and every composed prompt pass public-repo privacy
 })
 
 test('the private-name hash scan actually catches a planted name (not vacuous)', () => {
-  const planted = ['Notes for', 'Er' + 'ic', 'about rollout'].join(' ')
+  const planted = ['Notes for', ['Er', 'ic'].join(''), 'about rollout'].join(' ')
   const hits = scanForLeaks(planted, { creatorHashes: [PRIVATE_NAME_HASHES] })
   assert.ok(hits.some((h) => h.rule === 'creator-hash'))
   assert.match('see /Users/someone/repo', LOCAL_PATH_RE)
@@ -132,14 +136,14 @@ test('siso-prompt CLI search and compose reach every v2 mission', () => {
   for (const id of V2_MISSIONS) {
     const s = runCli(['search', id.replace(/-/g, ' '), '--kind', 'mission', '--limit', '3', '--json'])
     assert.equal(s.status, 0, s.stderr)
-    assert.ok((JSON.parse(s.stdout) as { id: string }[]).some((h) => h.id === id), `search miss ${id}`)
+    assert.ok(records(parseJson(s.stdout)).some((h) => h['id'] === id), `search miss ${id}`)
     const c = runCli(['compose', '--mission', id, '--repo', 'demo-app', '--json'])
     assert.equal(c.status, 0, c.stderr)
-    const out = JSON.parse(c.stdout) as { sourceMissions: string[]; truncated: boolean; antiSlopFindings: number; prompt: string }
-    assert.deepEqual(out.sourceMissions, [id])
-    assert.equal(out.truncated, false)
-    assert.equal(out.antiSlopFindings, 0)
-    assert.match(out.prompt, /demo-app/)
+    const out = asRecord(parseJson(c.stdout))
+    assert.deepEqual(out['sourceMissions'], [id])
+    assert.equal(out['truncated'], false)
+    assert.equal(out['antiSlopFindings'], 0)
+    assert.match(String(out['prompt']), /demo-app/)
   }
   const v = runCli(['verify', '--json'])
   assert.equal(v.status, 0, v.stdout + v.stderr)

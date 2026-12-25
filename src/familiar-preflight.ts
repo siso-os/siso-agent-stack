@@ -4,7 +4,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync
 import { join, resolve } from 'node:path'
 import { listRepoFiles } from './familiar-membrane.ts'
 import type { FamiliarPolicy } from './familiar-policy.ts'
-import { countLines } from './spell-core.ts'
+import { countLines } from './spell-verify.ts'
 
 export type HeadroomMetric = {
   name: string
@@ -79,7 +79,7 @@ export function allocateDisjointScratch(
   scratchBase: string,
   runId: string,
   workerId: string,
-  opts: { idempotentReuse?: boolean } = {},
+  opts: { idempotentReuse?: boolean | undefined } = {},
 ): { ok: boolean; dir: string; error?: string } {
   const safe = (s: string) => /^[A-Za-z0-9._-]+$/.test(s) && s !== '.' && s !== '..'
   if (!safe(runId) || !safe(workerId)) {
@@ -114,13 +114,13 @@ export function runPreflight(
   repoDir: string,
   policy: FamiliarPolicy,
   opts: {
-    laneUsedPct?: number
-    openPrs?: number
+    laneUsedPct?: number | undefined
+    openPrs?: number | undefined
     allowLocalHead?: boolean
     allowDeflationOnly?: boolean
-    scratchBase?: string
-    runId?: string
-    workerId?: string
+    scratchBase?: string | undefined
+    runId?: string | undefined
+    workerId?: string | undefined
     idempotentScratch?: boolean
   } = {},
 ): PreflightResult {
@@ -151,7 +151,8 @@ export function runPreflight(
   } else {
     const remaining = 100 - usedPct
     if (usedPct >= policy.lanes.author.maxPercent) {
-      blockers.push(`LANE_CAP_REACHED: lane ${policy.lanes.author.instanceId} used ${usedPct}% >= cap ${policy.lanes.author.maxPercent}% (hard stop; no failover)`)
+      blockers.push(`LANE_CAP_REACHED: lane ${policy.lanes.author.instanceId} used ${usedPct}% >= cap ${policy.lanes.author
+        .maxPercent}% (hard stop; no failover)`)
     } else if (remaining <= policy.lanes.author.reservePercent) {
       blockers.push(`LANE_RESERVE_HIT: lane ${policy.lanes.author.instanceId} remaining ${remaining}% <= reserve ${policy.lanes.author.reservePercent}%`)
     }

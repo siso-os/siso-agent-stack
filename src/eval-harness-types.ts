@@ -3,9 +3,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from './brand.ts'
 import { scanText } from './bullshit-detector.ts'
-import { KEBAB_RE } from './forge/forge-core.ts'
+import { KEBAB_RE } from './forge/forge-abi.ts'
 import { scanForLeaks } from './leak.ts'
 import { loadPromptsCatalog } from './prompt-os-types.ts'
+import { asRecord, parseJson } from './parse-json.ts'
 
 export const EVAL_SUITE_SCHEMA = 'siso.eval-suite/1'
 export const EVAL_RUN_SCHEMA = 'siso.eval-run/1'
@@ -121,15 +122,15 @@ export interface AblationReport {
 export function loadEvalSuite(root: string = ROOT): EvalSuiteCatalog {
   const dir = join(root, 'evals')
   if (!existsSync(dir)) throw new Error(`no evals/ directory found in ${root}`)
-  const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => join(dir, f))
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json')).toSorted().map((f) => join(dir, f))
   if (!files.length) throw new Error(`no eval suite packs found in ${dir}`)
   const fixtures: EvalFixture[] = []
   for (const f of files) {
-    const doc = JSON.parse(readFileSync(f, 'utf8')) as { schema?: unknown; fixtures?: unknown }
-    if (doc.schema !== EVAL_SUITE_SCHEMA || !Array.isArray(doc.fixtures)) {
+    const doc = asRecord(parseJson(readFileSync(f, 'utf8')))
+    if (doc['schema'] !== EVAL_SUITE_SCHEMA || !Array.isArray(doc['fixtures'])) {
       throw new Error(`invalid eval suite file at ${f}`)
     }
-    fixtures.push(...(doc.fixtures as EvalFixture[]))
+    fixtures.push(...(doc['fixtures'] as EvalFixture[]))
   }
   const byId = new Map<string, EvalFixture>()
   for (const fx of fixtures) byId.set(fx.id, fx)

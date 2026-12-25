@@ -11,6 +11,7 @@ import { ROOT } from '../src/brand.ts'
 import { exitFor, runCheck } from '../src/check.ts'
 import { apply, checkTarget, plan, receiptName, type Mode } from '../src/install.ts'
 import { loadCreatorHashes, type CreatorHashes } from '../src/leak.ts'
+import { asRecord, parseJson, stringOr } from '../src/parse-json.ts'
 
 const USAGE = `usage: siso-install --check [--root <dir>]
        siso-install --target <dir> [--dry-run] [--mode copy|symlink] [--force]`
@@ -26,13 +27,13 @@ export function main(argv: string[]): number {
     else if (a === '--mode') mode = argv[++i] ?? ''
     else if (a === '--target') target = argv[++i]
     else if (a === '--root') root = resolve(argv[++i] ?? '')
-    else if (a === '--creator-hashes') hashFiles.push(argv[++i])
+    else if (a === '--creator-hashes') hashFiles.push(argv[++i] ?? '')
     else if (a === '-h' || a === '--help') { console.log(USAGE); return 0 }
     else { console.error(`unknown argument: ${a}\n${USAGE}`); return 1 }
   }
   if (check === (target !== undefined) || (mode !== 'copy' && mode !== 'symlink')) { console.error(USAGE); return 1 }
   if (check && (dry || force)) { console.error('--check takes no --dry-run or --force'); return 1 }
-  for (const file of [process.env.SISO_CREATOR_HASHES, process.env.CYTO_CREATOR_HASHES]) {
+  for (const file of [process.env['SISO_CREATOR_HASHES'], process.env['CYTO_CREATOR_HASHES']]) {
     if (file && !hashFiles.includes(file)) hashFiles.push(file)
   }
   try {
@@ -55,7 +56,7 @@ export function main(argv: string[]): number {
       return 1
     }
     if (dry) { console.log(`dry run: ${actions.length} file(s) planned, nothing written`); return 0 }
-    const version = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string }).version ?? '0.0.0'
+    const version = stringOr(asRecord(parseJson(readFileSync(join(root, 'package.json'), 'utf8')))['version'], '0.0.0')
     const receipt = apply(dest, mode as Mode, version, actions)
     console.log(`installed ${receipt.files.length} file(s) (${mode}); receipt: ${receiptName(dest)}`)
     return 0
@@ -65,4 +66,4 @@ export function main(argv: string[]): number {
   }
 }
 
-if (import.meta.main ?? process.argv[1] === new URL(import.meta.url).pathname) process.exitCode = main(process.argv.slice(2))
+if (import.meta.main) process.exitCode = main(process.argv.slice(2))

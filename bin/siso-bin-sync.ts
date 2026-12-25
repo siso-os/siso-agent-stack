@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runBinSync } from '../src/bin-sync.ts'
-import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-core.ts'
+import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-abi.ts'
 
 export const META = {
   schema: CAST_ABI_SCHEMA, abi: CAST_ABI_SCHEMA, id: 'siso-bin-sync', title: 'Idempotent SISO Bin Shim Sync',
@@ -44,7 +44,9 @@ function runBuiltinSelfTest(): number {
     const secondDry = runBinSync({ targetDir: dir, apply: false, pruneBak: true })
     const idempotent = secondDry.counts.pendingChanges === 0
     const ok = dryDidNotMutate && applied.ok && userPreserved && cleaned && idempotent
-    process.stdout.write(`${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? 0 : 1, dryDidNotMutate, userPreserved, cleaned, idempotent, created: applied.counts.created, skippedUnmanaged: applied.counts.skippedUnmanaged, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? 0 : 1, dryDidNotMutate, userPreserved, cleaned, idempotent,
+      created: applied.counts.created, skippedUnmanaged: applied.counts.skippedUnmanaged, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0,
+        costUsd: 0 })}\n`)
     return ok ? EXIT_OK : EXIT_FAIL
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
@@ -59,7 +61,7 @@ export function main(argv: readonly string[]): number {
   let targetDir: string | undefined, sourceRepo: string | undefined, apply = false, pruneBak = false, wantJson = false
   const extraRepos: string[] = []
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--json') { wantJson = true; continue }
     if (a === '--dry-run') { apply = false; continue }
     if (a === '--apply') { apply = true; continue }
@@ -78,7 +80,8 @@ export function main(argv: readonly string[]): number {
   if (wantJson) process.stdout.write(`${JSON.stringify(rep)}\n`)
   else {
     for (const a of rep.actions) process.stdout.write(`${a.kind.padEnd(16)} ${a.name}${a.reason ? ` (${a.reason})` : ''}\n`)
-    process.stdout.write(`siso-bin-sync (${rep.mode}): created=${rep.counts.created} updated=${rep.counts.updated} unchanged=${rep.counts.unchanged} skipped=${rep.counts.skippedUnmanaged} pruned=${rep.counts.prunedBak + rep.counts.prunedDangling}\n`)
+    process.stdout.write(`siso-bin-sync (${rep.mode}): created=${rep.counts.created} updated=${rep.counts.updated} unchanged=${rep.counts
+      .unchanged} skipped=${rep.counts.skippedUnmanaged} pruned=${rep.counts.prunedBak + rep.counts.prunedDangling}\n`)
   }
   return rep.exitCode
 }

@@ -18,7 +18,7 @@ python3 ~/Projects/siso-people-graph-data/spellbooks/query_spellbook.py pantheon
 python3 ~/Projects/siso-people-graph-data/spellbooks/query_spellbook.py pantheon-gaps --json
 ```
 
-The Pantheon has 16 realms and 320 legends. `pantheon-gaps` lists thin realms (R12 Law 0%, R06 Strategy 10%, R11 Biology 10%, R09 Cognition 15% at last count). A claim that rests on a thin realm is tagged `[UNVERIFIED]` and cannot be the deciding vote.
+The Pantheon has 16 realms and 320 legends. `pantheon-gaps` lists thin realms (R12 Law 0%, R06 Strategy 10%, R11 Biology 10%, R09 Cognition 15% at last count) [UNVERIFIED]. A claim that rests on a thin realm is tagged `[UNVERIFIED]` and cannot be the deciding vote.
 
 ## 2. Pin the sources
 

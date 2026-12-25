@@ -1,4 +1,4 @@
-// src/forge/cast-core.ts — Unified push-button dispatcher core for siso-cast.
+// src/forge/cast-dispatch.ts — Unified push-button dispatcher core for siso-cast.
 // Ultra-compact <500-token menu, strict JSON stdout, NODE_TEST_CONTEXT scrub, exit-75 passthrough, casts.jsonl telemetry.
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -15,10 +15,10 @@ import {
   loadRegistryIndex,
   scrubbedEnv,
   type IndexEntry,
-} from './forge-core.ts'
+} from './forge-abi.ts'
 import { loadBuiltinT0Entries } from './registry.ts'
 
-export const MENU_TOKEN_BUDGET = 500
+const MENU_TOKEN_BUDGET = 500
 
 export interface CastMenuReport {
   readonly schema: typeof INDEX_SCHEMA
@@ -60,7 +60,7 @@ function mergedScripts(root: string, includeBuiltins: boolean): readonly IndexEn
   if (!includeBuiltins) return forged
   const seen = new Set(forged.map((s) => s.id))
   const builtins = loadBuiltinT0Entries().filter((b) => !seen.has(b.id))
-  return [...forged, ...builtins].sort((a, b) => a.id.localeCompare(b.id))
+  return [...forged, ...builtins].toSorted((a, b) => a.id.localeCompare(b.id))
 }
 
 /** Build the ultra-compact <=1-line-per-script, <500-token menu from registry index.json (+ optional built-ins). */
@@ -83,7 +83,7 @@ export function buildCastMenu(registryDir: string, opts: { includeBuiltins?: boo
       description: s.description.slice(0, maxDesc), tier: s.tier,
     })),
     estimatedTokens: est, withinTokenBudget: est < MENU_TOKEN_BUDGET,
-    wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+    wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
   }
 }
 
@@ -96,9 +96,11 @@ export function castScript(opts: {
   const timeoutMs = opts.timeoutMs ?? 15_000
 
   if (!KEBAB_RE.test(opts.id)) {
-    const wallMs = +(performance.now() - t0).toFixed(3)
-    const err = { schema: CAST_ABI_SCHEMA, ok: false, exitCode: EXIT_USAGE, scriptId: opts.id, error: `invalid script id "${opts.id}" (must be kebab-case)`, wallMs, tokens: 0, costUsd: 0 }
-    return { exitCode: EXIT_USAGE, stdout: `${JSON.stringify(err)}\n`, stderr: `siso-cast: invalid script id "${opts.id}"\n`, wallMs, deopt: false, loggedTelemetry: false }
+    const wallMs = Number((performance.now() - t0).toFixed(3))
+    const err = { schema: CAST_ABI_SCHEMA, ok: false, exitCode: EXIT_USAGE, scriptId: opts.id, error: `invalid script id "${opts.id}" (must be kebab-case)`,
+      wallMs, tokens: 0, costUsd: 0 }
+    return { exitCode: EXIT_USAGE, stdout: `${JSON.stringify(err)}\n`, stderr: `siso-cast: invalid script id "${opts.id}"\n`, wallMs, deopt: false,
+      loggedTelemetry: false }
   }
 
   const scripts = mergedScripts(root, opts.includeBuiltins === true)
@@ -106,9 +108,11 @@ export function castScript(opts: {
   const forgedRunPath = join(root, 'spells', opts.id, 'run.ts')
   const runPath = existsSync(forgedRunPath) ? forgedRunPath : meta?.runAbsPath
   if (!runPath || !existsSync(runPath)) {
-    const wallMs = +(performance.now() - t0).toFixed(3)
-    const err = { schema: CAST_ABI_SCHEMA, ok: false, exitCode: EXIT_USAGE, scriptId: opts.id, error: `script "${opts.id}" not found in registry ${root}`, wallMs, tokens: 0, costUsd: 0 }
-    return { exitCode: EXIT_USAGE, stdout: `${JSON.stringify(err)}\n`, stderr: `siso-cast: script "${opts.id}" not found\n`, wallMs, deopt: false, loggedTelemetry: false }
+    const wallMs = Number((performance.now() - t0).toFixed(3))
+    const err = { schema: CAST_ABI_SCHEMA, ok: false, exitCode: EXIT_USAGE, scriptId: opts.id, error: `script "${opts.id}" not found in registry ${root}`,
+      wallMs, tokens: 0, costUsd: 0 }
+    return { exitCode: EXIT_USAGE, stdout: `${JSON.stringify(err)}\n`, stderr: `siso-cast: script "${opts.id}" not found\n`, wallMs, deopt: false,
+      loggedTelemetry: false }
   }
 
   const isMetaQuery = opts.args.includes('--schema') || opts.args.includes('--self-test')
@@ -119,21 +123,24 @@ export function castScript(opts: {
     cwd: opts.cwd ?? process.cwd(), env: scrubbedEnv(), encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs,
   })
-  const wallMs = +(performance.now() - t0).toFixed(3)
+  const wallMs = Number((performance.now() - t0).toFixed(3))
   let exitCode: number
   let stdout = String(res.stdout ?? '')
   const stderr = String(res.stderr ?? '')
 
   if (res.error && (res.error as NodeJS.ErrnoException).code === 'ETIMEDOUT') {
     exitCode = 124
-    stdout = `${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok: false, exitCode: 124, scriptId: opts.id, error: `script timed out after ${timeoutMs}ms`, wallMs, tokens: 0, costUsd: 0 })}\n`
+    stdout = `${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok: false, exitCode: 124, scriptId: opts.id, error: `script timed out after ${timeoutMs}ms`, wallMs,
+      tokens: 0, costUsd: 0 })}\n`
   } else if (res.error) {
     exitCode = EXIT_FAIL
-    stdout = `${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok: false, exitCode: EXIT_FAIL, scriptId: opts.id, error: res.error.message, wallMs, tokens: 0, costUsd: 0 })}\n`
+    stdout = `${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok: false, exitCode: EXIT_FAIL, scriptId: opts.id, error: res.error.message, wallMs, tokens: 0,
+      costUsd: 0 })}\n`
   } else {
     exitCode = res.status ?? EXIT_FAIL
     if (!stdout.trim()) {
-      stdout = `${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok: exitCode === 0, exitCode, scriptId: opts.id, error: stderr.trim() || `exited with code ${exitCode}`, wallMs, tokens: 0, costUsd: 0 })}\n`
+      stdout = `${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok: exitCode === 0, exitCode, scriptId: opts.id,
+        error: stderr.trim() || `exited with code ${exitCode}`, wallMs, tokens: 0, costUsd: 0 })}\n`
     }
   }
 
@@ -156,7 +163,7 @@ export function splitDispatcherArgs(argv: readonly string[], defaultRegistry: st
   let registryDir = defaultRegistry, timeoutMs = 15_000, wantJson = false
   const passthrough: string[] = []
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--registry') { registryDir = argv[++i] ?? registryDir; continue }
     if (a.startsWith('--registry=')) { registryDir = a.slice('--registry='.length); continue }
     if (a === '--timeout-ms') { timeoutMs = Number(argv[++i] ?? timeoutMs); continue }

@@ -4,6 +4,7 @@
 // list names nobody. Pass the client's own list with `--creator-hashes <path>` (it is read, never copied).
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { asRecord, isStringArray, parseJson } from './parse-json.ts'
 
 export type LeakKind = 'secret' | 'email' | 'phone' | 'credential-path' | 'creator'
 export type Finding = { kind: LeakKind; rule: string; index: number; sample: string }
@@ -45,11 +46,12 @@ export const hashToken = (salt: string, value: string) =>
   createHash('sha256').update(salt + value.trim().toLowerCase()).digest('hex')
 
 export function loadCreatorHashes(path: string): CreatorHashes {
-  const raw = JSON.parse(readFileSync(path, 'utf8')) as { salt?: unknown; hashes?: unknown }
-  if (!Array.isArray(raw.hashes) || raw.hashes.some((h) => typeof h !== 'string' || !/^[0-9a-f]{64}$/.test(h))) {
+  const raw = asRecord(parseJson(readFileSync(path, 'utf8')))
+  const hashes = raw['hashes']
+  if (!isStringArray(hashes) || hashes.some((h) => !/^[0-9a-f]{64}$/.test(h))) {
     throw new Error(`creator hash list ${path}: expected { hashes: [sha256 hex, ...] }`)
   }
-  return { salt: typeof raw.salt === 'string' ? raw.salt : DEFAULT_SALT, hashes: new Set(raw.hashes as string[]) }
+  return { salt: typeof raw['salt'] === 'string' ? raw['salt'] : DEFAULT_SALT, hashes: new Set(hashes) }
 }
 
 export function scanForLeaks(text: string, opts: ScanOptions = {}): Finding[] {

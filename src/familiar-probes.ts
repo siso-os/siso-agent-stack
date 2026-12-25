@@ -4,6 +4,8 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import type { FamiliarPolicy } from './familiar-policy.ts'
 import type { ObjectiveCandidate } from './familiar-radar.ts'
+import { asArray, asRecord, parseJson } from './parse-json.ts'
+import { reportError } from './report-error.ts'
 
 export const CONTROL_OBJECTIVES_REL = '.siso/control-objectives.json'
 export const BEADS_ISSUES_REL = '.beads/issues.jsonl'
@@ -11,7 +13,10 @@ export const BEADS_ISSUES_REL = '.beads/issues.jsonl'
 export type RawCandidate = Omit<ObjectiveCandidate, 'mergeProb' | 'emv'>
 export type ProbeExec = (bin: string, args: string[], cwd: string, timeoutMs: number) => { status: number; stdout: string; stderr: string }
 
-const hasControlChars = (s: string) => /[\x00-\x1f\x7f]/.test(s)
+/** `estCost` is the EMV score's unitless effort weight (never money), authored here in tenths. */
+export const effortTenths = (tenths: number): number => tenths / 10
+
+const hasControlChars = (s: string) => /\p{Cc}/u.test(s)
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 const defaultExec: ProbeExec = (bin, args, cwd, timeoutMs) => {
   const r = spawnSync(bin, args, { cwd, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 })
@@ -22,7 +27,7 @@ const defaultExec: ProbeExec = (bin, args, cwd, timeoutMs) => {
 export function probeVerifyFailures(
   repoDir: string,
   policy: FamiliarPolicy,
-  opts: { exec?: ProbeExec; timeoutMs?: number } = {},
+  opts: { exec?: ProbeExec | undefined; timeoutMs?: number } = {},
 ): RawCandidate[] {
   const root = resolve(repoDir)
   const exec = opts.exec ?? defaultExec
@@ -37,7 +42,7 @@ export function probeVerifyFailures(
     if (r.status === 0) continue
     const combined = `${r.stdout}\n${r.stderr}`.trim()
     const pathMatches = [...combined.matchAll(/(?:^|[\s('"`])((?:src|packages|bin|lib|app|test|tests)\/[A-Za-z0-9._/-]+\.[A-Za-z0-9]+)/g)]
-      .map((m) => m[1])
+      .map((m) => m[1] ?? '')
       .filter((p) => !p.includes('..'))
     const files = [...new Set(pathMatches)].slice(0, 6)
     const errLines = combined.split('\n').map((l) => l.trim()).filter((l) => /(?:FAIL|Error|ERR_|AssertionError|✖|TS\d{4}|syntax error)/i.test(l))
@@ -51,7 +56,7 @@ export function probeVerifyFailures(
       files,
       redCmd: cmd,
       impact: 10,
-      estCost: 2.5,
+      estCost: effortTenths(25),
       reviewPenalty: 1.1,
       evidence: `exit ${r.status}: ${snippet || 'verify command exited non-zero'}`,
     })
@@ -63,7 +68,7 @@ export function probeVerifyFailures(
 export function probeGithubIssues(
   repoDir: string,
   policy: FamiliarPolicy,
-  opts: { exec?: ProbeExec; label?: string; limit?: number } = {},
+  opts: { exec?: ProbeExec | undefined; label?: string; limit?: number } = {},
 ): RawCandidate[] {
   const root = resolve(repoDir)
   const exec = opts.exec ?? defaultExec
@@ -76,7 +81,7 @@ export function probeGithubIssues(
   const r = exec('gh', ['issue', 'list', '--label', label, '--state', 'open', '--limit', String(limit), '--json', 'number,title,body,labels'], root, 15_000)
   if (r.status !== 0 || !r.stdout.trim()) return []
   let parsed: unknown
-  try { parsed = JSON.parse(r.stdout) } catch { return [] }
+  try { parsed = parseJson(r.stdout) } catch { return [] }
   if (!Array.isArray(parsed)) return []
 
   const out: RawCandidate[] = []
@@ -87,7 +92,7 @@ export function probeGithubIssues(
     if (typeof item.title !== 'string' || !item.title.trim()) continue
     const body = typeof item.body === 'string' ? item.body : ''
     const fileHints = [...body.matchAll(/(?:^|[\s`('"])((?:src|packages|bin|lib|app|test|tests|skills|spells)\/[A-Za-z0-9._/-]+\.[A-Za-z0-9]+)/g)]
-      .map((m) => m[1])
+      .map((m) => m[1] ?? '')
       .filter((p) => !p.includes('..'))
     const files = [...new Set(fileHints)].slice(0, 6)
     const dir = files[0]?.includes('/') ? dirname(files[0]) : '.'
@@ -107,10 +112,6 @@ export function probeGithubIssues(
   return out
 }
 
-type ControlSpec = {
-  id?: unknown; title?: unknown; dir?: unknown; files?: unknown; redCmd?: unknown; impact?: unknown; estCost?: unknown; evidence?: unknown; status?: unknown
-}
-
 /** Probe 3: Read repo-local `.siso/control-objectives.json` and open `.beads/issues.jsonl` items. */
 export function probeControlObjectives(repoDir: string, policy: FamiliarPolicy): RawCandidate[] {
   const root = resolve(repoDir)
@@ -120,32 +121,28 @@ export function probeControlObjectives(repoDir: string, policy: FamiliarPolicy):
   const ctrlPath = join(root, CONTROL_OBJECTIVES_REL)
   if (existsSync(ctrlPath) && !lstatSync(ctrlPath).isSymbolicLink() && lstatSync(ctrlPath).isFile()) {
     try {
-      const parsed = JSON.parse(readFileSync(ctrlPath, 'utf8')) as unknown
-      const list = Array.isArray(parsed)
-        ? parsed
-        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { objectives?: unknown }).objectives)
-          ? (parsed as { objectives: unknown[] }).objectives
-          : []
+      const parsed = parseJson(readFileSync(ctrlPath, 'utf8'))
+      const list = Array.isArray(parsed) ? parsed : asArray(asRecord(parsed)['objectives'])
       for (const raw of list) {
         if (!raw || typeof raw !== 'object') continue
-        const item = raw as ControlSpec
-        if (item.status === 'done' || item.status === 'closed' || item.status === 'parked') continue
-        if (typeof item.id !== 'string' || !item.id.trim() || typeof item.title !== 'string' || !item.title.trim()) continue
-        const redCmd = typeof item.redCmd === 'string' && item.redCmd.trim() && !hasControlChars(item.redCmd) ? item.redCmd.trim() : defaultVerify
+        const item = asRecord(raw)
+        if (item['status'] === 'done' || item['status'] === 'closed' || item['status'] === 'parked') continue
+        if (typeof item['id'] !== 'string' || !item['id'].trim() || typeof item['title'] !== 'string' || !item['title'].trim()) continue
+        const redCmd = typeof item['redCmd'] === 'string' && item['redCmd'].trim() && !hasControlChars(item['redCmd']) ? item['redCmd'].trim() : defaultVerify
         out.push({
-          id: `ctrl-${item.id.trim()}`,
+          id: `ctrl-${item['id'].trim()}`,
           category: 'control-objective',
-          title: item.title.trim().slice(0, 120),
-          dir: typeof item.dir === 'string' && item.dir.trim() ? item.dir.trim() : '.',
-          files: Array.isArray(item.files) ? item.files.filter((x): x is string => typeof x === 'string') : [],
+          title: item['title'].trim().slice(0, 120),
+          dir: typeof item['dir'] === 'string' && item['dir'].trim() ? item['dir'].trim() : '.',
+          files: Array.isArray(item['files']) ? item['files'].filter((x): x is string => typeof x === 'string') : [],
           redCmd,
-          impact: typeof item.impact === 'number' && Number.isFinite(item.impact) ? clamp(item.impact, 0.1, 100) : 8.5,
-          estCost: typeof item.estCost === 'number' && Number.isFinite(item.estCost) ? clamp(item.estCost, 0.1, 100) : 3,
+          impact: typeof item['impact'] === 'number' && Number.isFinite(item['impact']) ? clamp(item['impact'], 0.1, 100) : 8.5,
+          estCost: typeof item['estCost'] === 'number' && Number.isFinite(item['estCost']) ? clamp(item['estCost'], 0.1, 100) : 3,
           reviewPenalty: 1.15,
-          evidence: typeof item.evidence === 'string' && item.evidence.trim() ? item.evidence.trim().slice(0, 220) : `from ${CONTROL_OBJECTIVES_REL}`,
+          evidence: typeof item['evidence'] === 'string' && item['evidence'].trim() ? item['evidence'].trim().slice(0, 220) : `from ${CONTROL_OBJECTIVES_REL}`,
         })
       }
-    } catch { /* ignore malformed control file */ }
+    } catch (error) { reportError(`${CONTROL_OBJECTIVES_REL} ignored`, error) }
   }
 
   const beadsPath = join(root, BEADS_ISSUES_REL)
@@ -153,25 +150,26 @@ export function probeControlObjectives(repoDir: string, policy: FamiliarPolicy):
     for (const line of readFileSync(beadsPath, 'utf8').split('\n')) {
       if (!line.trim()) continue
       try {
-        const b = JSON.parse(line) as { id?: unknown; title?: unknown; status?: unknown; labels?: unknown; priority?: unknown; description?: unknown }
-        if (!b || typeof b !== 'object' || typeof b.id !== 'string' || typeof b.title !== 'string') continue
-        if (b.status === 'closed' || b.status === 'done' || b.status === 'archived') continue
-        const labels = Array.isArray(b.labels) ? b.labels.filter((l): l is string => typeof l === 'string') : []
-        const prio = typeof b.priority === 'number' && Number.isFinite(b.priority) ? b.priority : 2
+        const b = asRecord(parseJson(line))
+        if (typeof b['id'] !== 'string' || typeof b['title'] !== 'string') continue
+        if (b['status'] === 'closed' || b['status'] === 'done' || b['status'] === 'archived') continue
+        const labels = Array.isArray(b['labels']) ? b['labels'].filter((l): l is string => typeof l === 'string') : []
+        const prio = typeof b['priority'] === 'number' && Number.isFinite(b['priority']) ? b['priority'] : 2
         if (!labels.includes('familiar') && prio > 1) continue
         out.push({
-          id: `bead-${b.id.trim()}`,
+          id: `bead-${b['id'].trim()}`,
           category: 'control-objective',
-          title: `Bead ${b.id.trim()}: ${b.title.trim().slice(0, 96)}`,
+          title: `Bead ${b['id'].trim()}: ${b['title'].trim().slice(0, 96)}`,
           dir: '.',
           files: [],
           redCmd: defaultVerify,
           impact: prio === 0 ? 9.5 : 8.5,
           estCost: 3,
           reviewPenalty: 1.15,
-          evidence: `beads issue ${b.id} (P${prio}${labels.length ? `, labels=${labels.join(',')}` : ''})${typeof b.description === 'string' && b.description ? `: ${b.description.replace(/\s+/g, ' ').slice(0, 140)}` : ''}`,
+          evidence: `beads issue ${b['id']} (P${prio}${labels.length ? `, labels=${labels.join(',')}` : ''})${typeof b['description'] === 'string'
+            && b['description'] ? `: ${b['description'].replace(/\s+/g, ' ').slice(0, 140)}` : ''}`,
         })
-      } catch { /* skip corrupt bead line */ }
+      } catch (error) { reportError(`${BEADS_ISSUES_REL}: corrupt bead line skipped`, error) }
     }
   }
   return out

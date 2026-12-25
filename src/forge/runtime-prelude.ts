@@ -1,9 +1,9 @@
 // src/forge/runtime-prelude.ts — Shared siso.cast-abi/1 CLI runtime prelude embedded into forged run.ts scripts.
-import { CAST_ABI_SCHEMA, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, type InputSchemaMap } from './forge-core.ts'
+import { CAST_ABI_SCHEMA, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, type InputSchemaMap } from './forge-abi.ts'
 
 export function emitEnvelopeRuntime(opts: {
   id: string; title: string; description: string; inputs: InputSchemaMap
-  savedTokensEst: number; savedWallMsEst: number; traceSha256?: string; extraMeta?: Record<string, unknown>
+  savedTokensEst: number; savedWallMsEst: number; traceSha256?: string | undefined; extraMeta?: Record<string, unknown> | undefined
 }): string {
   const metaJson = JSON.stringify({
     schema: CAST_ABI_SCHEMA, abi: CAST_ABI_SCHEMA, id: opts.id, title: opts.title, description: opts.description,
@@ -11,7 +11,7 @@ export function emitEnvelopeRuntime(opts: {
     exitCodes: { 0: 'pass', 1: 'domain-fail', 2: 'usage-or-unreadable', 75: 'deopt-bailout' },
     savedTokensEst: opts.savedTokensEst, savedWallMsEst: opts.savedWallMsEst,
     ...(opts.traceSha256 ? { traceSha256: opts.traceSha256 } : {}),
-    ...(opts.extraMeta ?? {}),
+    ...opts.extraMeta,
     inputs: opts.inputs,
   }, null, 2)
 
@@ -29,7 +29,8 @@ class DeoptError extends Error {
 }
 
 const __SHELL_META_RE = /[;&|\`$><\\r\\n]/;
-const __SECRET_PATH_RE = /(?:^|\\/)(?:\\.env(?:\\..+)?|\\.credentials|id_rsa|id_ed25519|secrets?(?:\\.[^/]+)?|[^/]+\\.(?:pem|key|p12)|[^/]*(?:payroll|cccd)[^/]*)$/i;
+const __SECRET_PATH_RE = \
+/(?:^|\\/)(?:\\.env(?:\\..+)?|\\.credentials|id_rsa|id_ed25519|secrets?(?:\\.[^/]+)?|[^/]+\\.(?:pem|key|p12)|[^/]*(?:payroll|cccd)[^/]*)$/i;
 const __SENSITIVE_SUBPATH_RE = /(?:^|\\/)(?:\\.git\\/config|\\.credentials\\/|\\.aws\\/credentials|etc\\/|private\\/etc\\/)/i;
 
 function __scrubbedEnv(): NodeJS.ProcessEnv { const env: NodeJS.ProcessEnv = { ...process.env }; delete env.NODE_TEST_CONTEXT; return env; }
@@ -75,7 +76,8 @@ function __parseAndValidateArgs(argv: readonly string[], t0: number):
     const spec = schema[key]!;
     if (spec.type === 'boolean') raw[key] = eq >= 0 ? a.slice(eq + 1) === 'true' : true;
     else if (eq >= 0) raw[key] = a.slice(eq + 1);
-    else { const next = argv[++i]; if (next === undefined) return { mode: 'deopt', packet: __makeDeoptPacket(\`missing value for "--\${key}"\`, raw, t0) }; raw[key] = next; }
+    else { const next = argv[++i]; if (next === undefined) return { mode: 'deopt', packet: __makeDeoptPacket(\`missing value for "--\${key}"\`, raw, t0) }; \
+raw[key] = next; }
   }
   const validated: Record<string, unknown> = {};
   for (const [k, spec] of Object.entries(schema)) {
@@ -87,15 +89,18 @@ function __parseAndValidateArgs(argv: readonly string[], t0: number):
     }
     if (spec.type === 'string' || spec.type === 'path') {
       if (typeof val !== 'string') return { mode: 'deopt', packet: __makeDeoptPacket(\`input "\${k}" must be string\`, raw, t0) };
-      if (spec.minLength !== undefined && val.length < spec.minLength) return { mode: 'deopt', packet: __makeDeoptPacket(\`input "\${k}" shorter than minLength \${spec.minLength}\`, raw, t0) };
-      if (spec.maxLength !== undefined && val.length > spec.maxLength) return { mode: 'deopt', packet: __makeDeoptPacket(\`input "\${k}" exceeds maxLength \${spec.maxLength}\`, raw, t0) };
+      if (spec.minLength !== undefined && val.length < spec.minLength) return { mode: 'deopt', packet: __makeDeoptPacket(\`input "\${k}" shorter than \
+minLength \${spec.minLength}\`, raw, t0) };
+      if (spec.maxLength !== undefined && val.length > spec.maxLength) return { mode: 'deopt', packet: __makeDeoptPacket(\`input "\${k}" exceeds maxLength \
+\${spec.maxLength}\`, raw, t0) };
       if (spec.enum && !spec.enum.includes(val)) return { mode: 'deopt', packet: __makeDeoptPacket(\`input "\${k}" not in allowed enum\`, raw, t0) };
       const bad = __checkMembrane(k, val, spec.type === 'path' ? spec.allowAbsolute !== false : Boolean(spec.allowAbsolute));
       if (bad) return { mode: 'deopt', packet: __makeDeoptPacket(bad, raw, t0, 'T2-high') };
       validated[k] = val;
     } else if (spec.type === 'integer' || spec.type === 'number') {
       const num = typeof val === 'number' ? val : Number(val);
-      if (!Number.isFinite(num) || (spec.type === 'integer' && !Number.isInteger(num))) return { mode: 'deopt', packet: __makeDeoptPacket(\`input "\${k}" must be \${spec.type}\`, raw, t0) };
+      if (!Number.isFinite(num) || (spec.type === 'integer' && !Number.isInteger(num))) return { mode: 'deopt', packet: __makeDeoptPacket(\`input "\${k}" \
+must be \${spec.type}\`, raw, t0) };
       if (spec.min !== undefined && num < spec.min) return { mode: 'deopt', packet: __makeDeoptPacket(\`input "\${k}" < min \${spec.min}\`, raw, t0) };
       if (spec.max !== undefined && num > spec.max) return { mode: 'deopt', packet: __makeDeoptPacket(\`input "\${k}" > max \${spec.max}\`, raw, t0) };
       validated[k] = num;

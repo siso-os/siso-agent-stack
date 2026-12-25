@@ -130,7 +130,7 @@ export function globToRegExp(pattern: string): RegExp {
   const norm = pattern.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
   let rx = '^'
   for (let i = 0; i < norm.length; i++) {
-    const ch = norm[i]
+    const ch = norm[i] ?? ''
     if (ch === '*' && norm[i + 1] === '*') {
       if (norm[i + 2] === '/') { rx += '(?:.*/)?'; i += 2 } else { rx += '.*'; i += 1 }
     } else if (ch === '*') rx += '[^/]*'
@@ -190,5 +190,3 @@ export function defaultFamiliarPolicy(overrides: Partial<FamiliarPolicy> = {}): 
     verifyCmds: overrides.verifyCmds ?? ['npm test'],
   }
 }
-
-export { loadFamiliarPolicy, validateFamiliarPolicy } from './familiar-policy-validate.ts'

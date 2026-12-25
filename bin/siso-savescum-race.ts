@@ -41,7 +41,8 @@ async function runBuiltinSelfTest(): Promise<number> {
       patches: [{ id: 'still-broken', files: { 'calc.mjs': 'export const add = (a, b) => 0;\n' } }],
     })
     const ok = race.ok && race.winnerId === 'good-fix' && Boolean(race.mergedTreeOid) && !allBad.ok && allBad.exitCode === 1
-    process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok, exitCode: ok ? 0 : 1, winnerId: race.winnerId, forkStrategy: race.forkStrategy, allBadRejected: !allBad.ok, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ schema: 'siso.cast-abi/1', ok, exitCode: ok ? 0 : 1, winnerId: race.winnerId, forkStrategy: race.forkStrategy,
+      allBadRejected: !allBad.ok, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0 })}\n`)
     return ok ? 0 : 1
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
@@ -55,4 +56,4 @@ export async function main(argv: string[]): Promise<number> {
   return coreMain(argv.filter((a) => a !== '--json'))
 }
 
-if (import.meta.main) main(process.argv.slice(2)).then((c) => process.exit(c))
+if (import.meta.main) process.exit(await main(process.argv.slice(2)))

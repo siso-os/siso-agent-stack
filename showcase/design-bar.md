@@ -11,12 +11,12 @@ The test: shown this page and told "AI made it", would they believe it at once? 
 ## Type
 - Two families: a display face and a body face, never one family for everything. [check]
 - No reflex fonts (Inter, Roboto, Arial, Open Sans, DM Sans, Space Grotesk, Fraunces, Playfair, IBM Plex, Instrument). [check]
-- A real scale: five steps, ratio 1.333, not eight sizes 1.1x apart. Headings fluid with clamp().
+- A real scale: five steps, ratio 1.333, not eight sizes `1.1x` apart. Headings fluid with clamp().
 - Body at most 65ch. All-caps only for short labels. Numbers tabular.
 
 ## Color
 - No pure #000 or #fff; tint neutrals toward the brand hue. [check]
-- One accent, about 10% of the visual weight. Accents work because they are rare.
+- One accent, about `10%` of the visual weight. Accents work because they are rare.
 - Contrast: text 7:1, muted 4.5:1, accent 3:1 on its background, both themes. [check]
 - No cyan-on-dark, no purple-to-blue gradients, no neon glow on dark.
 - No gray text on a colored fill; use a shade of that fill.
@@ -36,7 +36,7 @@ The test: shown this page and told "AI made it", would they believe it at once? 
 ## Charts
 - Same axis, same unit, baseline first; a comparison with no baseline is refused. [check]
 - Every chart has a unit, a source line, and its values printed. No sparkline as decoration. [check]
-- State the change in words ("98% lower"), and say what is an estimate.
+- State the change in words (`98% lower`), and say what is an estimate.
 
 ## Motion and states
 - One staged entrance; transform and opacity only; ease-out, never bounce. Honor reduced motion. [check]

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_MANUAL_REL, refreshFieldManualIfStale, renderFieldManual, writeFieldManual } from '../src/field-manual.ts'
-import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-core.ts'
+import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-abi.ts'
 
 export const META = {
   schema: CAST_ABI_SCHEMA,
@@ -31,7 +31,8 @@ function runBuiltinSelfTest(): number {
   try {
     const gen = writeFieldManual({ homeDir: home, outPath: join(home, DEFAULT_MANUAL_REL), includeTimestamp: false })
     const ok = gen.ok && gen.written
-    process.stdout.write(`${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? 0 : 1, manualBytes: gen.bytes, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0 })}\n`)
+    process.stdout.write(`${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? 0 : 1, manualBytes: gen.bytes,
+      wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0 })}\n`)
     return ok ? EXIT_OK : EXIT_FAIL
   } finally {
     rmSync(home, { recursive: true, force: true })
@@ -56,12 +57,12 @@ export function main(argv: readonly string[]): number {
   const extraScanRoots: string[] = []
 
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--stdout') { wantStdout = true; continue }
     if (a === '--json') { wantJson = true; continue }
     if (a === '--quiet') { quiet = true; continue }
     if (a === '--dry-run') { dryRun = true; continue }
-    if (['--install-profiles', '--apply', '--check', '--remove', '--profile', '--manual-ref'].includes(a.split('=')[0]!)) {
+    if (['--install-profiles', '--apply', '--check', '--remove', '--profile', '--manual-ref'].includes(a.split('=')[0] ?? '')) {
       console.error(`siso-field-manual: ${a} is gone: siso-stack install is the one writer of seat files (it carries the pointer)`)
       return EXIT_USAGE
     }
@@ -93,9 +94,11 @@ export function main(argv: readonly string[]): number {
     }
     const st = refreshFieldManualIfStale({ homeDir: effectiveHome, outPath, maxAgeSeconds: refreshIfStaleSec, dryRun, includeTimestamp, extraScanRoots })
     if (wantJson) {
-      process.stdout.write(`${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok: true, exitCode: 0, scriptId: 'siso-field-manual', refreshed: st.refreshed, ageSeconds: st.ageSeconds, outPath: st.outPath, tokens: 0, costUsd: 0 })}\n`)
+      process.stdout.write(`${JSON.stringify({ schema: CAST_ABI_SCHEMA, ok: true, exitCode: 0, scriptId: 'siso-field-manual', refreshed: st.refreshed,
+        ageSeconds: st.ageSeconds, outPath: st.outPath, tokens: 0, costUsd: 0 })}\n`)
     } else if (!quiet) {
-      process.stdout.write(st.refreshed ? `siso-field-manual: refreshed ${st.outPath}\n` : `siso-field-manual: fresh (${st.ageSeconds}s < ${refreshIfStaleSec}s)\n`)
+      process.stdout.write(st.refreshed ? `siso-field-manual: refreshed ${st.outPath}\n`
+        : `siso-field-manual: fresh (${st.ageSeconds}s < ${refreshIfStaleSec}s)\n`)
     }
     return EXIT_OK
   }
@@ -112,7 +115,8 @@ export function main(argv: readonly string[]): number {
       scriptId: 'siso-field-manual',
       tokens: 0,
       costUsd: 0,
-      manual: { outPath: manualReport.outPath, bytes: manualReport.bytes, sha256: manualReport.sha256, written: manualReport.written, dryRun: manualReport.dryRun, machine: manualReport.machine },
+      manual: { outPath: manualReport.outPath, bytes: manualReport.bytes, sha256: manualReport.sha256, written: manualReport.written,
+        dryRun: manualReport.dryRun, machine: manualReport.machine },
     }
     process.stdout.write(`${JSON.stringify(out)}\n`)
     return exitCode

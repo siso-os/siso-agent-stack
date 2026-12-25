@@ -4,9 +4,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { CAST_ABI_SCHEMA, checkUnsafeToken, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, EXIT_FAIL, EXIT_OK } from '../forge-core.ts'
+import { CAST_ABI_SCHEMA, checkUnsafeToken, DEOPT_PACKET_SCHEMA, EXIT_DEOPT, EXIT_FAIL, EXIT_OK } from '../forge-abi.ts'
+import { isRecord, tryParseJson } from '../../parse-json.ts'
 
-export const META = {
+const META = {
   schema: CAST_ABI_SCHEMA, abi: CAST_ABI_SCHEMA, id: 'lounge-pulse', title: 'Zero-Cost Lounge + Spellbook + GQ Pulse',
   description: 'Single-call FTS5 search across Ideas Lounge SQLite, World Spellbook SQLite, and God Questions JSONL.',
   tier: 'T0-cantrip', tokens: 0, costUsd: 0,
@@ -21,11 +22,13 @@ export const META = {
 } as const
 
 function defaultPaths(env: NodeJS.ProcessEnv = process.env) {
-  const ws = env.SISO_WORKSPACE_DIR || join(homedir(), 'SISO_Workspace')
+  const ws = env['SISO_WORKSPACE_DIR'] || join(homedir(), 'SISO_Workspace')
   return {
-    loungeDb: env.SISO_IDEAS_LOUNGE_DIR ? join(env.SISO_IDEAS_LOUNGE_DIR, 'lounge.sqlite') : join(ws, '_data', 'ideas-lounge', 'lounge.sqlite'),
-    spellbookDb: env.SISO_WORLD_SPELLBOOK_DIR ? join(env.SISO_WORLD_SPELLBOOK_DIR, 'world-spellbook.sqlite') : join(ws, '_data', 'world-spellbook', 'world-spellbook.sqlite'),
-    gqAtlas: env.SISO_GQ_ATLAS_DIR ? join(env.SISO_GQ_ATLAS_DIR, 'moonshot-questions.jsonl') : join(ws, '_data', 'leads', 'god-questions-spells-1000x-2026-12-14', 'moonshot-questions.jsonl'),
+    loungeDb: env['SISO_IDEAS_LOUNGE_DIR'] ? join(env['SISO_IDEAS_LOUNGE_DIR'], 'lounge.sqlite') : join(ws, '_data', 'ideas-lounge', 'lounge.sqlite'),
+    spellbookDb: env['SISO_WORLD_SPELLBOOK_DIR'] ? join(env['SISO_WORLD_SPELLBOOK_DIR'], 'world-spellbook.sqlite')
+      : join(ws, '_data', 'world-spellbook', 'world-spellbook.sqlite'),
+    gqAtlas: env['SISO_GQ_ATLAS_DIR'] ? join(env['SISO_GQ_ATLAS_DIR'], 'moonshot-questions.jsonl')
+      : join(ws, '_data', 'leads', 'god-questions-spells-1000x-2026-12-14', 'moonshot-questions.jsonl'),
   }
 }
 
@@ -39,7 +42,9 @@ function queryLounge(dbPath: string, topic: string, limit: number) {
   if (!existsSync(dbPath)) return { available: false, hits: [] as Record<string, unknown>[] }
   const db = new DatabaseSync(dbPath, { readOnly: true })
   try {
-    const stmt = db.prepare('SELECT e.id, e.kind, e.domain, e.agent, e.status, e.title, e.created_at FROM entries_fts f JOIN entries e ON e.id = f.id WHERE entries_fts MATCH ? ORDER BY bm25(entries_fts) LIMIT ?')
+    const stmt = db.prepare(
+      `SELECT e.id, e.kind, e.domain, e.agent, e.status, e.title, e.created_at FROM entries_fts f JOIN entries e ON e.id = f.id
+       WHERE entries_fts MATCH ? ORDER BY bm25(entries_fts) LIMIT ?`)
     let rows = stmt.all(buildFtsQuery(topic, 'AND'), limit) as Record<string, unknown>[]
     if (rows.length === 0 && topic.trim().includes(' ')) rows = stmt.all(buildFtsQuery(topic, 'OR'), limit) as Record<string, unknown>[]
     return { available: true, hits: rows.map((r) => ({ ...r })) }
@@ -50,7 +55,9 @@ function querySpellbook(dbPath: string, topic: string, limit: number) {
   if (!existsSync(dbPath)) return { available: false, hits: [] as Record<string, unknown>[] }
   const db = new DatabaseSync(dbPath, { readOnly: true })
   try {
-    const stmt = db.prepare('SELECT d.doc_id, d.kind, d.key, d.name, d.tier, d.rank FROM docs_fts f JOIN docs d ON d.doc_id = f.rowid WHERE docs_fts MATCH ? ORDER BY bm25(docs_fts) LIMIT ?')
+    const stmt = db.prepare(
+      `SELECT d.doc_id, d.kind, d.key, d.name, d.tier, d.rank FROM docs_fts f JOIN docs d ON d.doc_id = f.rowid
+       WHERE docs_fts MATCH ? ORDER BY bm25(docs_fts) LIMIT ?`)
     let rows = stmt.all(buildFtsQuery(topic, 'AND'), limit) as Record<string, unknown>[]
     if (rows.length === 0 && topic.trim().includes(' ')) rows = stmt.all(buildFtsQuery(topic, 'OR'), limit) as Record<string, unknown>[]
     return { available: true, hits: rows.map((r) => ({ ...r })) }
@@ -68,26 +75,28 @@ function queryGqAtlas(jsonlPath: string, topic: string, limit: number) {
     let score = 0
     for (const r of res) if (r.test(line)) score++
     if (score === 0) continue
-    try {
-      const obj = JSON.parse(line) as Record<string, unknown>
-      const id = String(obj.id ?? ''), frontier = String(obj.frontier ?? ''), question = String(obj.question ?? ''), cheat_code = String(obj.cheat_code ?? '')
-      for (const r of res) if (r.test(`${id} ${frontier} ${cheat_code}`)) score += 2
-      scored.push({ score, id, frontier, question: question.slice(0, 180), cheat_code: cheat_code.slice(0, 140) })
-    } catch { /* skip malformed line */ }
+    // A malformed line parses to undefined and is skipped.
+    const obj = tryParseJson(line)
+    if (!isRecord(obj)) continue
+    const id = String(obj['id'] ?? ''), frontier = String(obj['frontier'] ?? ''), question = String(obj['question'] ?? ''),
+      cheat_code = String(obj['cheat_code'] ?? '')
+    for (const r of res) if (r.test(`${id} ${frontier} ${cheat_code}`)) score += 2
+    scored.push({ score, id, frontier, question: question.slice(0, 180), cheat_code: cheat_code.slice(0, 140) })
   }
-  scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-  return { available: true, hits: scored.slice(0, limit) }
+  const ranked = scored.toSorted((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+  return { available: true, hits: ranked.slice(0, limit) }
 }
 
 function deopt(reason: string, received: Record<string, unknown>, t0: number, tier: 'T1-ritual' | 'T2-high' = 'T1-ritual') {
   return {
     schema: DEOPT_PACKET_SCHEMA, ok: false, exitCode: EXIT_DEOPT as 75, deopt: true, scriptId: META.id,
     deoptReason: reason, escalationTier: tier, received, expectedSchema: META.inputs,
-    wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const,
+    wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0 as const, costUsd: 0 as const,
   }
 }
 
-export function runLoungePulse(opts: { topic: string; limit?: number; loungeDb?: string; spellbookDb?: string; gqAtlas?: string; dryRun?: boolean }) {
+function runLoungePulse(opts: { topic: string; limit?: number; loungeDb?: string | undefined; spellbookDb?: string | undefined; gqAtlas?: string | undefined;
+  dryRun?: boolean }) {
   const t0 = performance.now()
   const topic = opts.topic.trim()
   if (topic.length < 2) return deopt('missing or short required input "topic"', opts, t0)
@@ -104,7 +113,8 @@ export function runLoungePulse(opts: { topic: string; limit?: number; loungeDb?:
     if (bad) return deopt(`membrane: ${bad}`, opts, t0, 'T2-high')
   }
   if (opts.dryRun) {
-    return { schema: CAST_ABI_SCHEMA, ok: true, dryRun: true, exitCode: EXIT_OK, scriptId: META.id, topic, limit, sources: { loungeDb, spellbookDb, gqAtlas }, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const }
+    return { schema: CAST_ABI_SCHEMA, ok: true, dryRun: true, exitCode: EXIT_OK, scriptId: META.id, topic, limit, sources: { loungeDb, spellbookDb, gqAtlas },
+      wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0 as const, costUsd: 0 as const }
   }
   const lounge = queryLounge(loungeDb, topic, limit)
   const spellbook = querySpellbook(spellbookDb, topic, limit)
@@ -113,38 +123,48 @@ export function runLoungePulse(opts: { topic: string; limit?: number; loungeDb?:
   if (sourcesAvailable === 0) return deopt('all three knowledge vaults missing or unreadable', { topic, loungeDb, spellbookDb, gqAtlas }, t0)
   return {
     schema: CAST_ABI_SCHEMA, ok: true, exitCode: EXIT_OK, scriptId: META.id, topic, limit, sourcesAvailable,
-    counts: { ideasLounge: lounge.hits.length, worldSpellbook: spellbook.hits.length, gqAtlas: gq.hits.length, total: lounge.hits.length + spellbook.hits.length + gq.hits.length },
+    counts: { ideasLounge: lounge.hits.length, worldSpellbook: spellbook.hits.length, gqAtlas: gq.hits.length,
+      total: lounge.hits.length + spellbook.hits.length + gq.hits.length },
     ideasLounge: lounge.hits, worldSpellbook: spellbook.hits, gqAtlas: gq.hits,
-    wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const,
+    wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0 as const, costUsd: 0 as const,
   }
 }
 
-export function runSelfTest() {
+function runSelfTest() {
   const t0 = performance.now()
   const dir = mkdtempSync(join(tmpdir(), 'lounge-pulse-selftest-'))
   try {
     const lDbPath = join(dir, 'lounge.sqlite'), sDbPath = join(dir, 'spellbook.sqlite'), gqPath = join(dir, 'gq.jsonl')
     const ldb = new DatabaseSync(lDbPath)
-    ldb.exec("CREATE TABLE entries (id TEXT PRIMARY KEY, created_at TEXT, host TEXT, agent TEXT, model TEXT, kind TEXT, domain TEXT, status TEXT, title TEXT, roi_estimate TEXT, tokens_spent_est INTEGER, sha256 TEXT, data TEXT); CREATE VIRTUAL TABLE entries_fts USING fts5(id UNINDEXED, title, domain, kind, agent, body); INSERT INTO entries VALUES ('L1','2026-12-14T00:00:00Z','laptop','neon','m','idea','spells','live','Cantrip Compiler','10x',0,'abc','{}'); INSERT INTO entries_fts VALUES ('L1','Cantrip Compiler','spells','idea','neon','zero token cantrip compiler');")
+    ldb.exec("CREATE TABLE entries (id TEXT PRIMARY KEY, created_at TEXT, host TEXT, agent TEXT, model TEXT, kind TEXT, domain TEXT, status TEXT, title " +
+      "TEXT, roi_estimate TEXT, tokens_spent_est INTEGER, sha256 TEXT, data TEXT); CREATE VIRTUAL TABLE entries_fts USING fts5(id UNINDEXED, title, domain, " +
+        "kind, agent, body); INSERT INTO entries VALUES ('L1','2026-12-14T00:00:00Z','laptop','neon','m','idea','spells','live','Cantrip " +
+          "Compiler','10x',0,'abc','{}'); INSERT INTO entries_fts VALUES ('L1','Cantrip Compiler','spells','idea','neon','zero token cantrip compiler');")
     ldb.close()
     const sdb = new DatabaseSync(sDbPath)
-    sdb.exec("CREATE TABLE docs (doc_id INTEGER PRIMARY KEY, kind TEXT, key TEXT, name TEXT, tier TEXT, rank INTEGER, body TEXT, data TEXT); CREATE VIRTUAL TABLE docs_fts USING fts5(name, key, body, content='docs', content_rowid='doc_id'); INSERT INTO docs VALUES (1,'spell','cantrip-gate','Cantrip Gate','T0',1,'deterministic cantrip gate','{}'); INSERT INTO docs_fts(rowid, name, key, body) VALUES (1,'Cantrip Gate','cantrip-gate','deterministic cantrip gate');")
+    sdb.exec("CREATE TABLE docs (doc_id INTEGER PRIMARY KEY, kind TEXT, key TEXT, name TEXT, tier TEXT, rank INTEGER, body TEXT, data TEXT); CREATE VIRTUAL " +
+      "TABLE docs_fts USING fts5(name, key, body, content='docs', content_rowid='doc_id'); INSERT INTO docs VALUES (1,'spell','cantrip-gate','Cantrip " +
+        "Gate','T0',1,'deterministic cantrip gate','{}'); INSERT INTO docs_fts(rowid, name, key, body) VALUES (1,'Cantrip " +
+          "Gate','cantrip-gate','deterministic cantrip gate');")
     sdb.close()
-    writeFileSync(gqPath, `${JSON.stringify({ id: 'MGQ-999', frontier: 'Cantrip Compilers', question: 'Can cantrip scripts replace LLM loops?', cheat_code: 'Compile to T0 cantrip.' })}\n`)
+    writeFileSync(gqPath, `${JSON.stringify({ id: 'MGQ-999', frontier: 'Cantrip Compilers', question: 'Can cantrip scripts replace LLM loops?',
+      cheat_code: 'Compile to T0 cantrip.' })}\n`)
     const happy = runLoungePulse({ topic: 'cantrip', limit: 3, loungeDb: lDbPath, spellbookDb: sDbPath, gqAtlas: gqPath })
     const happyOk = happy.ok && 'counts' in happy && happy.counts.ideasLounge === 1 && happy.counts.worldSpellbook === 1 && happy.counts.gqAtlas === 1
-    const defect = runLoungePulse({ topic: 'cantrip', limit: 3, loungeDb: join(dir, 'm1.sqlite'), spellbookDb: join(dir, 'm2.sqlite'), gqAtlas: join(dir, 'm3.jsonl') })
+    const defect = runLoungePulse({ topic: 'cantrip', limit: 3, loungeDb: join(dir, 'm1.sqlite'), spellbookDb: join(dir, 'm2.sqlite'),
+      gqAtlas: join(dir, 'm3.jsonl') })
     const oodDeoptExit75 = !defect.ok && defect.exitCode === EXIT_DEOPT && 'deopt' in defect && defect.deopt === true
     const ok = happyOk && oodDeoptExit75
-    return { schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? EXIT_OK : EXIT_FAIL, scriptId: META.id, happyOk, plantedDefectCaught: oodDeoptExit75, oodDeoptExit75, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0 as const, costUsd: 0 as const }
+    return { schema: CAST_ABI_SCHEMA, ok, exitCode: ok ? EXIT_OK : EXIT_FAIL, scriptId: META.id, happyOk, plantedDefectCaught: oodDeoptExit75, oodDeoptExit75,
+      wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0 as const, costUsd: 0 as const }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
-export function main(argv: readonly string[]): number {
+function main(argv: readonly string[]): number {
   const t0 = performance.now()
   let topic = '', limit = 5, loungeDb: string | undefined, spellbookDb: string | undefined, gqAtlas: string | undefined, dryRun = false
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!
+    const a = argv[i] ?? ''
     if (a === '--json') continue
     if (a === '--dry-run') { dryRun = true; continue }
     if (a === '--schema' || a === '--help' || a === '-h') { process.stdout.write(`${JSON.stringify(META)}\n`); return EXIT_OK }
@@ -159,13 +179,13 @@ export function main(argv: readonly string[]): number {
     else if (flag === '--gq-atlas' && val !== undefined) gqAtlas = val
     else {
       const pkt = deopt(`unknown argument "${a}"`, { argv }, t0)
-      console.error(`[lounge-pulse] deopt (exit 75): ${pkt.deoptReason}`)
+      process.stderr.write(`[lounge-pulse] deopt (exit 75): ${pkt.deoptReason}\n`)
       process.stdout.write(`${JSON.stringify(pkt)}\n`)
       return EXIT_DEOPT
     }
   }
   const res = runLoungePulse({ topic, limit, loungeDb, spellbookDb, gqAtlas, dryRun })
-  if ('deopt' in res && res.deopt) console.error(`[lounge-pulse] deopt (exit 75): ${res.deoptReason}`)
+  if ('deopt' in res && res.deopt) process.stderr.write(`[lounge-pulse] deopt (exit 75): ${res.deoptReason}\n`)
   process.stdout.write(`${JSON.stringify(res)}\n`)
   return res.exitCode
 }

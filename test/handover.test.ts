@@ -8,7 +8,7 @@ import { ROOT } from '../src/brand.ts'
 import { renderCockpit, parseRoles } from '../src/cockpit.ts'
 import { runExitDrill, runProductHandoverCheck } from '../src/exit-drill.ts'
 
-const pkg = (o: object) => JSON.stringify(o, null, 2)
+const pkg = (o: Record<string, unknown>) => JSON.stringify(o, null, 2)
 const ROLLBACK_DOC = '# Release\n\n## Rollback\n\nRun `git revert <sha>` on main, then redeploy the previous tag.\n'
 
 /** A clean sovereign TypeScript/Node checkout: standard runtimes only, own rollback doc, no agency anywhere. */
@@ -59,9 +59,11 @@ test('a vendored compiler built with a standard toolchain is allowed to stay; th
 test('every lock-in route fails on its own: agency dep, agency registry, hosted compiler, personal path', () => {
   const base = sovereign()
   const cases: Array<[string, Record<string, string>, RegExp]> = [
-    ['siso-* runtime dep', { ...base, 'package.json': pkg({ scripts: { test: 'node --test' }, dependencies: { 'siso-kit': '^2.0.0' } }) }, /agency-branded dependency/],
+    ['siso-* runtime dep', { ...base, 'package.json': pkg({ scripts: { test: 'node --test' }, dependencies: { 'siso-kit': '^2.0.0' } }) },
+      /agency-branded dependency/],
     ['siso-* dev dep binary', { ...base, 'package.json': pkg({ scripts: { test: 'node --test', build: 'siso-build' } }) }, /agency-branded/],
-    ['agency git dep', { ...base, 'package.json': pkg({ scripts: { test: 'node --test' }, dependencies: { lib: 'github:acme-agency-siso/lib#v1' } }) }, /agency-branded/],
+    ['agency git dep', { ...base, 'package.json': pkg({ scripts: { test: 'node --test' }, dependencies: { lib: 'github:acme-agency-siso/lib#v1' } }) },
+      /agency-branded/],
     ['agency registry', { ...base, '.npmrc': 'registry=https://npm.siso-agency.example/\n' }, /hosted agency registry/],
     ['hosted compiler on workers.dev', { ...base, '.npmrc': 'registry=https://compile.acme.workers.dev/\n' }, /hosted agency registry/],
     ['hardcoded personal path (home)', { ...base, 'package.json': pkg({ scripts: { test: 'node /home/someone/app/test.js' } }) }, /hardcoded personal path/],
@@ -80,7 +82,8 @@ test('the test script must be runnable on mainstream runtimes, and verify is acc
   assert.match(runProductHandoverCheck(noScript).failures.join('\n'), /runnable-test-script/)
   const placeholder = { ...sovereign(), 'package.json': pkg({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }) }
   assert.match(runProductHandoverCheck(placeholder).failures.join('\n'), /runnable-test-script/)
-  for (const cmd of ['pytest -q', 'go test ./...', 'cargo test', 'lune run tests', 'luau tests.luau', 'vitest run', 'tsx test.ts', 'tsc --noEmit && node --test', 'npm run unit', 'FOO=1 npx vitest run']) {
+  for (const cmd of ['pytest -q', 'go test ./...', 'cargo test', 'lune run tests', 'luau tests.luau', 'vitest run', 'tsx test.ts',
+    'tsc --noEmit && node --test', 'npm run unit', 'FOO=1 npx vitest run']) {
     const scripts = cmd === 'npm run unit' ? { test: cmd, unit: 'vitest run' } : { test: cmd }
     assert.equal(runProductHandoverCheck({ ...sovereign(), 'package.json': pkg({ scripts }) }).pass, true, cmd)
   }
@@ -92,7 +95,8 @@ test('a rollback or release/recovery path is required, scripted or documented', 
   const none = { ...sovereign(), 'README.md': '# App\n\nIt does things.\n' }
   assert.match(runProductHandoverCheck(none).failures.join('\n'), /rollback-path/)
   assert.equal(runProductHandoverCheck({ ...none, 'ROLLBACK.md': 'Revert the last release tag with git revert and redeploy the prior build.\n' }).pass, true)
-  assert.equal(runProductHandoverCheck({ ...none, 'package.json': pkg({ scripts: { test: 'node --test', rollback: 'git revert --no-edit HEAD' } }) }).pass, true)
+  assert.equal(runProductHandoverCheck({ ...none, 'package.json': pkg({ scripts: { test: 'node --test', rollback: 'git revert --no-edit HEAD' } }) }).pass,
+    true)
   assert.match(runProductHandoverCheck({ ...none, 'ROLLBACK.md': 'todo' }).failures.join('\n'), /rollback-path/)
 })
 
@@ -107,8 +111,7 @@ test('fail closed: no package.json, broken JSON, or an empty checkout are all RE
 test('runExitDrill stays backwards compatible: same exports shape, 4-file cockpit still passes', () => {
   const parsed = parseRoles(readFileSync(join(ROOT, 'examples/acme-roles.json'), 'utf8'))
   assert.ok(parsed.ok)
-  if (!parsed.ok) return
   const r = runExitDrill(renderCockpit(parsed.roles), readFileSync(join(ROOT, 'examples/acme-roles.json'), 'utf8'))
-  assert.deepEqual(Object.keys(r).sort(), ['checks', 'failures', 'pass', 'sisoRuntimeDeps'])
+  assert.deepEqual(Object.keys(r).toSorted(), ['checks', 'failures', 'pass', 'sisoRuntimeDeps'])
   assert.equal(r.pass, true)
 })

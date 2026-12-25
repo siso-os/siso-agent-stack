@@ -5,7 +5,8 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { CAST_ABI_SCHEMA, EXIT_OK, EXIT_USAGE, scrubbedEnv } from './forge/forge-core.ts'
+import { CAST_ABI_SCHEMA, EXIT_OK, EXIT_USAGE, scrubbedEnv } from './forge/forge-abi.ts'
+import { parseJson } from './parse-json.ts'
 
 export const DEFAULT_BUDGET_BYTES = 4096
 const ERROR_LINE_RE = /\b(?:ERROR|FAIL(?:ED|URE)?|FATAL|Exception|AssertionError|Traceback|SyntaxError|TypeError|ReferenceError|panic:)\b/i
@@ -13,7 +14,7 @@ const ERROR_LINE_RE = /\b(?:ERROR|FAIL(?:ED|URE)?|FATAL|Exception|AssertionError
 export interface StdoutDietOptions {
   readonly cmd: readonly string[]
   readonly budgetBytes?: number
-  readonly spillDir?: string
+  readonly spillDir?: string | undefined
   readonly cwd?: string
   readonly timeoutMs?: number
   readonly dryRun?: boolean
@@ -50,18 +51,18 @@ function shrinkJsonValue(v: unknown, maxStr: number, maxArr: number, depth: numb
     const out: Record<string, unknown> = {}
     const entries = Object.entries(v as Record<string, unknown>)
     for (const [k, val] of entries.slice(0, maxArr * 3)) out[k] = shrinkJsonValue(val, maxStr, maxArr, depth + 1)
-    if (entries.length > maxArr * 3) out._omittedKeys = entries.length - maxArr * 3
+    if (entries.length > maxArr * 3) out['_omittedKeys'] = entries.length - maxArr * 3
     return out
   }
   return v
 }
 
 /** Preserve valid JSON structure when shrinking oversized JSON output (inspired by Cloudflare Code Mode MIT truncate). */
-export function tryStructuralJsonTruncate(raw: string, budgetBytes: number, spillPath: string): string | null {
+function tryStructuralJsonTruncate(raw: string, budgetBytes: number, spillPath: string): string | null {
   const trimmed = raw.trim()
   if (!trimmed || (trimmed[0] !== '{' && trimmed[0] !== '[')) return null
   let parsed: unknown
-  try { parsed = JSON.parse(trimmed) } catch { return null }
+  try { parsed = parseJson(trimmed) } catch { return null }
   const rawBytes = Buffer.byteLength(raw, 'utf8')
   for (const [maxArr, maxStr] of [[8, 120], [4, 80], [2, 48], [1, 24]] as const) {
     const payload = { _truncated: true, _rawBytes: rawBytes, _spillPath: spillPath, data: shrinkJsonValue(parsed, maxStr, maxArr, 0) }
@@ -72,7 +73,7 @@ export function tryStructuralJsonTruncate(raw: string, budgetBytes: number, spil
 }
 
 /** Compress raw output to <= budgetBytes while preserving valid JSON or head + error lines + tail. */
-export function compressOutput(raw: string, budgetBytes: number, spillPath: string): { summary: string; preservedErrorLines: number; jsonStructural: boolean } {
+function compressOutput(raw: string, budgetBytes: number, spillPath: string): { summary: string; preservedErrorLines: number; jsonStructural: boolean } {
   const buf = Buffer.from(raw, 'utf8')
   if (buf.length <= budgetBytes) return { summary: raw, preservedErrorLines: 0, jsonStructural: false }
   const jsonSummary = tryStructuralJsonTruncate(raw, budgetBytes, spillPath)
@@ -86,7 +87,7 @@ export function compressOutput(raw: string, budgetBytes: number, spillPath: stri
   const errLines: string[] = []
   const seenErr = new Set<string>()
   for (let i = 0; i < lines.length; i++) {
-    const l = lines[i]!
+    const l = lines[i] ?? ''
     if (ERROR_LINE_RE.test(l) && !seenErr.has(l)) {
       seenErr.add(l)
       errLines.push(`L${i + 1}: ${l.slice(0, 220)}`)
@@ -120,14 +121,14 @@ export function runStdoutDiet(opts: StdoutDietOptions): StdoutDietReport {
     return {
       schema: CAST_ABI_SCHEMA, ok: false, exitCode: EXIT_USAGE, scriptId: 'siso-stdout-diet',
       truncated: false, rawBytes: 0, outputBytes: 0, budgetBytes, spillPath: null, preservedErrorLines: 0,
-      summary: 'missing command after --', wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+      summary: 'missing command after --', wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
     }
   }
   if (opts.dryRun) {
     return {
       schema: CAST_ABI_SCHEMA, ok: true, exitCode: EXIT_OK, scriptId: 'siso-stdout-diet',
       truncated: false, rawBytes: 0, outputBytes: 0, budgetBytes, spillPath: null, preservedErrorLines: 0,
-      summary: `dry-run: ${opts.cmd.join(' ')}`, dryRun: true, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+      summary: `dry-run: ${opts.cmd.join(' ')}`, dryRun: true, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
     }
   }
 
@@ -140,14 +141,15 @@ export function runStdoutDiet(opts: StdoutDietOptions): StdoutDietReport {
     maxBuffer: 32 * 1024 * 1024,
   })
   const exitCode = res.error ? EXIT_USAGE : (res.status ?? 1)
-  const combined = [String(res.stdout ?? ''), String(res.stderr ?? ''), res.error ? res.error.message : ''].filter(Boolean).join(res.stdout && res.stderr ? '\n' : '')
+  const combined = [String(res.stdout ?? ''), String(res.stderr ?? ''),
+    res.error ? res.error.message : ''].filter(Boolean).join(res.stdout && res.stderr ? '\n' : '')
   const rawBytes = Buffer.byteLength(combined, 'utf8')
 
   if (rawBytes <= budgetBytes) {
     return {
       schema: CAST_ABI_SCHEMA, ok: exitCode === 0, exitCode, scriptId: 'siso-stdout-diet',
       truncated: false, rawBytes, outputBytes: rawBytes, budgetBytes, spillPath: null, preservedErrorLines: 0,
-      summary: combined, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+      summary: combined, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
     }
   }
 
@@ -162,6 +164,6 @@ export function runStdoutDiet(opts: StdoutDietOptions): StdoutDietReport {
     schema: CAST_ABI_SCHEMA, ok: exitCode === 0, exitCode, scriptId: 'siso-stdout-diet',
     truncated: true, rawBytes, outputBytes, budgetBytes, spillPath, preservedErrorLines,
     ...(jsonStructural ? { jsonStructural: true } : {}),
-    summary, wallMs: +(performance.now() - t0).toFixed(3), tokens: 0, costUsd: 0,
+    summary, wallMs: Number((performance.now() - t0).toFixed(3)), tokens: 0, costUsd: 0,
   }
 }
