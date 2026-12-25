@@ -6,28 +6,30 @@ import { ROOT } from '../src/brand.ts'
 import { CAST_ABI_SCHEMA, EXIT_FAIL, EXIT_OK, EXIT_USAGE } from '../src/forge/forge-core.ts'
 import { renderPromptsHubHtml } from '../src/prompt-os-hub.ts'
 import {
-  ROLES, buildLeaderboard, composePrompt, loadPromptsCatalog, readReceipts, recordReceipt,
-  searchPrompts, verifyPromptsCatalog, type BrickRole, type Effort, type Outcome,
+  ROLES, buildLeaderboard, buildUsageReport, composePrompt, loadPromptsCatalog,
+  readReceipts, readUsage, recordReceipt, recordUsage, searchPrompts, verifyPromptsCatalog,
+  type BrickRole, type Effort, type Outcome,
 } from '../src/prompt-os.ts'
 
 const CLI_SCHEMA = {
   schema: CAST_ABI_SCHEMA, abi: CAST_ABI_SCHEMA, id: 'siso-prompt', tier: 'T0-cantrip',
-  description: 'SISO Prompts OS: search, mashup-compose, verify, track ablation receipts, and render the Prompts Hub.',
-  subcommands: ['list', 'search', 'show', 'compose', 'receipt', 'leaderboard', 'verify', 'hub'],
+  description: 'SISO Prompts OS: search, mashup-compose, verify, track usage & ablation receipts, and render the Prompts Hub.',
+  subcommands: ['list', 'search', 'show', 'compose', 'receipt', 'leaderboard', 'usage', 'verify', 'hub'],
   exitCodes: { '0': 'ok', '1': 'verify-or-runtime-fail', '2': 'usage-error' }, tokens: 0, costUsd: 0,
 }
 const USAGE = `usage: siso-prompt list [--domain <d>] [--kind mission|brick] [--role <r>] [--json]
        siso-prompt search "<query>" [--domain <d>] [--kind mission|brick] [--role <r>] [--limit N] [--json]
        siso-prompt show <id> [--json]
-       siso-prompt compose [--mission m1,m2] [--bricks b1,b2] [--drop b3] [--goal "..."] [--domain <d>] [--repo <r>] [--wall "..."] [--effort low|medium|high] [--max-chars N] [--with-world] [--json]
+       siso-prompt compose [--mission m1,m2] [--bricks b1,b2] [--drop b3] [--goal "..."] [--domain <d>] [--repo <r>] [--wall "..."] [--effort low|medium|high] [--max-chars N] [--with-world] [--state-dir <d>] [--json]
        siso-prompt receipt --outcome win|neutral|fail [--mission <id>] [--bricks b1,b2] [--repo <r>] [--prs N] [--before "..."] [--after "..."] [--delta "..."] [--baseline] [--state-dir <d>]
        siso-prompt leaderboard [--kind mission|brick] [--state-dir <d>] [--json]
+       siso-prompt usage [--history-dir <dir>] [--state-dir <d>] [--json]
        siso-prompt verify [--root <dir>] [--json]
-       siso-prompt hub [--out <file.html>] [--embedded] [--state-dir <d>]
+       siso-prompt hub [--out <file.html>] [--embedded] [--state-dir <d>] [--history-dir <dir>]
        siso-prompt --schema | --self-test`
 
 class UsageError extends Error {}
-const VALUE_FLAGS = new Set(['domain', 'kind', 'role', 'limit', 'mission', 'missions', 'bricks', 'drop', 'goal', 'repo', 'wall', 'effort', 'max-chars', 'outcome', 'prs', 'before', 'after', 'delta', 'sha', 'state-dir', 'root', 'out', 'title'])
+const VALUE_FLAGS = new Set(['domain', 'kind', 'role', 'limit', 'mission', 'missions', 'bricks', 'drop', 'goal', 'repo', 'wall', 'effort', 'max-chars', 'outcome', 'prs', 'before', 'after', 'delta', 'sha', 'state-dir', 'history-dir', 'root', 'out', 'title'])
 const splitCsv = (vals: readonly string[] | undefined): string[] => (vals ?? []).flatMap((v) => v.split(',')).map((s) => s.trim()).filter(Boolean)
 
 function parseFlags(argv: readonly string[]) {
@@ -117,6 +119,14 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
         goal: first('goal') ?? (rest.length ? rest.join(' ') : undefined), domain: first('domain'), repo: first('repo'),
         walls: flags.get('wall') ?? [], effort, maxChars: first('max-chars') ? Number(first('max-chars')) : undefined, withWorld: bools.has('with-world'),
       })
+      if (process.env.SISO_PROMPTS_NO_LOG !== '1' && !bools.has('no-log')) {
+        try {
+          recordUsage({
+            missionIds: composed.sourceMissions, brickIds: composed.bricks.map((b) => b.id),
+            repo: composed.repo, channel: 'cli', charCount: composed.chars,
+          }, { stateDir: first('state-dir') })
+        } catch { /* fail-open on read-only state dir */ }
+      }
       if (asJson) console.log(JSON.stringify(composed, null, 2))
       else { process.stdout.write(composed.prompt); process.stderr.write(`-- ${composed.chars} chars (~${composed.estimatedTokens} tok), ${composed.bricks.length} bricks, sha256=${composed.promptSha256.slice(0, 12)}\n`) }
       return EXIT_OK
@@ -143,11 +153,29 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
       }
       return EXIT_OK
     }
+    if (cmd === 'usage') {
+      const stateDir = first('state-dir'), historyDir = first('history-dir')
+      const rep = buildUsageReport(catalog, readUsage({ stateDir }), readReceipts({ stateDir }), { historyDir })
+      if (asJson) console.log(JSON.stringify(rep, null, 2))
+      else {
+        const c = rep.coverage
+        console.log(`PROMPTS OS USAGE — coverage ${c.coverageLabel} (proven=${c.provenMissions}, measured=${c.measuredMissions}, untested=${c.untestedMissions})`)
+        console.log(`  invocations=${rep.totalInvocations} (cli=${rep.byChannel.cli}, mcp=${rep.byChannel.mcp}) · receipts=${c.totalReceipts} · prs=${c.totalPrsShipped} · winRate=${Math.round(c.overallWinRate * 100)}%`)
+        if (rep.history) console.log(`  history-scan: ${rep.history.transcriptMatches}/${rep.history.filesScanned} files (prompts-os=${rep.history.bySignal.promptsOs}, siso-prompt=${rep.history.bySignal.sisoPrompt}, spell_exec=${rep.history.bySignal.spellExecCompose})`)
+        if (rep.byRepo.length) console.log(`  repos: ${rep.byRepo.slice(0, 6).map((r) => `${r.repo}(${r.count})`).join(', ')}`)
+        for (const m of rep.missions) {
+          console.log(`  ${m.id.padEnd(28)} ${m.status.padEnd(9)} inv=${String(m.invocations).padEnd(3)} runs=${String(m.runs).padEnd(3)} prs=${String(m.prsMerged).padEnd(3)} win=${m.runs ? `${Math.round(m.winRate * 100)}%` : '—'.padEnd(3)} ${m.latestDelta ?? ''}`)
+        }
+      }
+      return EXIT_OK
+    }
     if (cmd === 'hub') {
-      const lb = buildLeaderboard(catalog, readReceipts({ stateDir: first('state-dir') }))
-      const html = renderPromptsHubHtml(catalog, lb, { embedded: bools.has('embedded'), title: first('title') })
+      const stateDir = first('state-dir'), historyDir = first('history-dir')
+      const receipts = readReceipts({ stateDir }), lb = buildLeaderboard(catalog, receipts)
+      const usage = buildUsageReport(catalog, readUsage({ stateDir }), receipts, { historyDir })
+      const html = renderPromptsHubHtml(catalog, lb, { embedded: bools.has('embedded'), title: first('title'), usage })
       const out = first('out')
-      if (out) { const abs = resolve(out); mkdirSync(dirname(abs), { recursive: true }); writeFileSync(abs, html, 'utf8'); console.log(JSON.stringify({ ok: true, out: abs, bytes: html.length, missions: catalog.missions.length, bricks: catalog.bricks.length })) }
+      if (out) { const abs = resolve(out); mkdirSync(dirname(abs), { recursive: true }); writeFileSync(abs, html, 'utf8'); console.log(JSON.stringify({ ok: true, out: abs, bytes: html.length, missions: catalog.missions.length, bricks: catalog.bricks.length, spawnedMissions: usage.coverage.spawnedMissions })) }
       else process.stdout.write(html)
       return EXIT_OK
     }
