@@ -50,7 +50,7 @@ SISO builds business software, with agents doing the work. **Agent stack answers
 | Next to it | What Agent stack gives or gets | Today |
 |---|---|---|
 | [Bedrock](https://github.com/siso-os/siso-ecosystem) | Gets: answers an agent can look up while it works | joined |
-| [Agent Kit](https://github.com/siso-os/siso-ecosystem/blob/main/GOALS/AGENT-KIT.md) | Gives: a way into other projects | joined |
+| [Agent Kit](https://github.com/siso-os/siso-ecosystem/blob/main/GOALS/AGENT-KIT.md) | Gives: a way into other projects | by hand |
 
 Learned something here that belongs in another system? Put it there too: [where a lesson goes](https://github.com/siso-os/siso-ecosystem/blob/main/GOALS/AGENT-KIT.md#where-a-lesson-goes).
 <!-- siso-systems:end -->
