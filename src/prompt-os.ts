@@ -162,7 +162,7 @@ export function composePrompt(catalog: PromptsCatalog, req: ComposeRequest): Com
     ? (missions.length ? `${missions.map((m) => m.title).join(' + ')} — ${req.goal.trim()}` : req.goal.trim())
     : missions.length ? missions.map((m) => m.title).join(' + ') : selectedBricks.filter((b) => fills(b, 'objective')).map((b) => b.title).join(' + ')
       || 'Composed Super-Task'
-  const id = (missions.length ? missions.join('+') : req.domain ?? 'custom').toLowerCase().replace(/[^a-z0-9+_-]+/g, '-').slice(0, 64)
+  const id = (missions.length ? missions.map((m) => m.id).join('+') : req.domain ?? 'custom').toLowerCase().replace(/[^a-z0-9+_-]+/g, '-').slice(0, 64)
   const walls = (req.walls ?? []).map((w) => w.trim()).filter(Boolean)
   const worldHints = req.withWorld ? queryWorldHints([req.goal ?? '', req.domain ?? '', ...missions.map((m) => m.title)].join(' '), req.env) : []
 
