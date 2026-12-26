@@ -1,7 +1,9 @@
 // Minimal zero-dep type guard shim vendored alongside grafted module.
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 import { createHash } from 'node:crypto';
-export { isRecord, parseJson } from '../../../src/parse-json.ts';
+export const parseJson = (text: string): unknown => JSON.parse(text) as unknown;
 export const sha256 = (data: string | Uint8Array): string => createHash('sha256').update(data).digest('hex');
 
 // secret-patterns: the one table of credential shapes, shared by the open-source readiness gate (bin/upstream-oss-check.ts)
@@ -9,7 +11,7 @@ export const sha256 = (data: string | Uint8Array): string => createHash('sha256'
 // the secret: `redact` keeps a short prefix and the length, enough to find the line, useless to an attacker.
 export interface SecretRule { readonly id: string; readonly re: RegExp; readonly what: string }
 
-const SECRET_RULES: readonly SecretRule[] = [
+export const SECRET_RULES: readonly SecretRule[] = [
   { id: 'private-key', re: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----/, what: 'a private key block' },
   { id: 'github-token', re: /\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{60,255})\b/, what: 'a GitHub token' },
   { id: 'aws-access-key', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, what: 'an AWS access key id' },
@@ -24,7 +26,7 @@ const SECRET_RULES: readonly SecretRule[] = [
 ]
 
 /** Bits per character: a real secret is random; `placeholder-value-here` is not. */
-function entropy(s: string): number {
+export function entropy(s: string): number {
   const n = new Map<string, number>()
   for (const c of s) n.set(c, (n.get(c) ?? 0) + 1)
   let h = 0
