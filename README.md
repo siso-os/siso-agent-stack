@@ -1,3 +1,9 @@
+> [!IMPORTANT]
+> **Moved to [siso-os/agent-os](https://github.com/siso-os/agent-os)** (MIT).
+> This repository has been consolidated into [`work/kit/`](https://github.com/siso-os/agent-os/tree/main/work/kit).
+> Consolidated commit pinned in [`SOURCES.json`](https://github.com/siso-os/agent-os/blob/main/SOURCES.json): [`b53efb07e7`](https://github.com/siso-os/siso-agent-stack/commit/b53efb07e7a33d2b30e7c2ce2eaaaab108ecc3da).
+> Active development, issues, and pull requests now live in `siso-os/agent-os`; this legacy repository is frozen for archival.
+
 # SISO Agent Kit: the agent stack
 
 **Make the agent good.** These are the instructions, skills and tools SISO gives its own coding agents, ready to put in your project.
