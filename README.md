@@ -1,3 +1,9 @@
+> [!IMPORTANT]
+> **Moved to [siso-os/agent-os](https://github.com/siso-os/agent-os)** (MIT).
+> This repository has been consolidated into [`work/kit/`](https://github.com/siso-os/agent-os/tree/main/work/kit).
+> Consolidated commit pinned in [`SOURCES.json`](https://github.com/siso-os/agent-os/blob/main/SOURCES.json): [`b53efb07e7`](https://github.com/siso-os/siso-agent-stack/commit/b53efb07e7a33d2b30e7c2ce2eaaaab108ecc3da).
+> Active development, issues, and pull requests now live in `siso-os/agent-os`; this legacy repository is frozen for archival.
+
 # SISO Agent Kit: the agent stack
 
 **Make the agent good.** These are the instructions, skills and tools SISO gives its own coding agents, ready to put in your project.
@@ -231,17 +237,4 @@ MIT licensed. See [LICENSE](LICENSE) for the original copyright notice.
 
 ### siso-spells-mcp
 
-`bin/siso-spells-mcp.ts` is a zero-dependency stdio MCP server (JSON-RPC 2.0) with exactly two tools, so Turn 0 carries one small schema instead of one tool per spell.
-
-| Tool | Input | Does |
-| --- | --- | --- |
-| `spell_query` | `{ domain: spells\|world\|pantheon\|gq\|corpus, query, kind?, limit? }` | Read-only search: sealed spells and grimoires, the world spellbook, Pantheon lookup or gaps (`query: "gaps"`), the God Questions atlas, the corpus |
-| `spell_exec` | `{ action: cast\|echo\|steward_check\|gq_get, id, args? }` | `cast` returns the verified `SPELL.md` and manifest, `echo` appends a scalar-proof steward echo (prose is rejected), `steward_check` evaluates the wake gate, `gq_get` fetches one `GQ-`, `MGQ-` or `PGQ-` record |
-
-No arbitrary shell: backends are fixed argv calls. Env: `SISO_SPELL_ROOTS` (default this repo, siso-ui-bank, siso-ecosystem), `SISO_WORLD_SPELLBOOK_DIR`, `SISO_GQ_ATLAS_DIR`, `SISO_BEDROCK_DIR`, `SISO_SPELLS_STATE_DIR` (default `./.siso`). A missing backend returns a tool error, not a crash.
-
-<!-- siso-os:ask -->
----
-
-Want this set up for your business? [Talk to us](https://www.sisolabs.space/book-demo/?for=software&from=siso-agent-stack)
-<!-- /siso-os:ask -->
+_Full archived history remains in git; active development moved to [`siso-os/agent-os`](https://github.com/siso-os/agent-os/tree/main/work/kit)._
